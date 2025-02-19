@@ -4,7 +4,7 @@ from elastica.experimental.connection_contact_joint.parallel_connection import (
     get_connection_vector_straight_straight_rod,
 )
 
-from connect_straight_rods import (
+from coiled_muscle_modeling.muscle.connect_straight_rods import (
     ContactSurfaceJoint,
     Surface2SurfaceParallelConnection,
     Center2CenterParallelConnection,

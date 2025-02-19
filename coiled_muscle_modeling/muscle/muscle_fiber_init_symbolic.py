@@ -2,9 +2,7 @@ import numpy as np
 import sympy as sp
 import sympy.vector as vc
 from tqdm import tqdm
-from examples.ArtificialMusclesCases.muscle.muscle_utils import *
-
-
+from coiled_muscle_modeling.muscle.muscle_utils import *
 from elastica._linalg import (
     _batch_cross,
     _batch_norm,

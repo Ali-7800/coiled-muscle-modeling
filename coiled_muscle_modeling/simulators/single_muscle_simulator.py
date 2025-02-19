@@ -1,8 +1,7 @@
 import numpy as np
 import os
 from elastica import *
-from examples.ArtificialMusclesCases import *
-
+from coiled_muscle_modeling import *
 
 class MuscleCase(
     BaseSystemCollection,
@@ -120,7 +119,7 @@ def muscle_stretching_actuation_simulator(
         muscle.actuate(
             muscle_sim,
             # ArtficialMuscleActuation,
-            ArtficialMuscleActuationDecoupled,
+            ArtficialMuscleActuation,
             contraction_time=actuation_settings.actuation_duration,
             start_time=actuation_settings.start_time,
             kappa_change=input_muscle.sim_settings.actuation_kappa_change,

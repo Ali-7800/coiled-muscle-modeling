@@ -2,7 +2,7 @@ __all__ = ["ArtficialMuscleActuation"]
 import numpy as np
 from numba import njit
 from elastica import NoForces
-from muscle.muscle_utils import *
+from coiled_muscle_modeling.muscle.muscle_utils import *
 
 class ArtficialMuscleActuation(NoForces):
     """

@@ -1,12 +1,12 @@
 from elastica import *
 import numpy as np
-from muscle_fiber_init_symbolic import (
+from coiled_muscle_modeling.muscle.muscle_fiber_init_symbolic import (
     get_fiber_geometry,
 )
-from muscle_utils import (
+from coiled_muscle_modeling.muscle.muscle_utils import (
     helix_arclength,
 )
-from TCPA_Modeling.post_processing._callback import (
+from coiled_muscle_modeling.post_processing._callback import (
     MuscleCallBack,
 )
 
@@ -14,13 +14,13 @@ from elastica.experimental.connection_contact_joint.parallel_connection import (
     get_connection_vector_straight_straight_rod,
 )
 
-from connect_straight_rods import (
+from coiled_muscle_modeling.muscle.connect_straight_rods import (
     ContactSurfaceJoint,
     Surface2SurfaceParallelConnection,
     Center2CenterParallelConnection,
     get_connection_vector_straight_straight_rod_with_rest_matrix,
 )
-from muscle_forcing import PointSpring
+from coiled_muscle_modeling.muscle.muscle_forcing import PointSpring
 
 
 class CoiledMuscle:

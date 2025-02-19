@@ -1,6 +1,6 @@
 import numpy as np
 from numba import njit
-from muscle_utils import (
+from coiled_muscle_modeling.muscle.muscle_utils import (
     hertzian_contact
 )
 from elastica.joint import FreeJoint

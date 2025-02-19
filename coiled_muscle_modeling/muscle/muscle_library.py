@@ -2,7 +2,7 @@
 
 import numpy as np
 import os
-from muscle.muscle_utils import *
+from coiled_muscle_modeling.muscle.muscle_utils import *
 
 class Dict2Class(object):
     def __init__(self, my_dict, **kwargs):

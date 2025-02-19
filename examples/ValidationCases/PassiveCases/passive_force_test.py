@@ -1,8 +1,7 @@
 import numpy as np
 import os
 from elastica import *
-from TCPA_modeling import *
-from single_muscle_simulator import muscle_stretching_actuation_simulator
+from coiled_muscle_modeling import *
 import matplotlib
 
 matplotlib.use("TkAgg")
@@ -47,29 +46,6 @@ self_contact_settings_dict = {
     "separation_distance": 1e-6,
     "decay_factor": 2.5e-4,
 }
-
-# fiber-fiber interaction settings
-# fiber_connection_settings_dict = {
-#     "sliding_range":5, #how many elements can the element in question slide to
-#     "k_val_list": [1.5e2, 1.5e2],
-#     "nu": 0.0,
-#     "k_repulsive_val": 1e1,
-#     "friction_coefficient": 5e-1,
-#     "velocity_damping_coefficient": 1e5,
-#     "separation_distance_list": [1e-3, 5e-4],
-#     "decay_factor_list": [2.5e-5, 2.5e-5],
-# }
-
-# fiber_connection_settings_dict = {
-#     "connection_range": 1,
-#     "k_val_list": [1.5e2, 1.5e2],
-#     "nu": 0.0,
-#     "k_repulsive_val": 1e1,
-#     "friction_coefficient": 5e-1,
-#     "velocity_damping_coefficient": 1e5,
-#     "separation_distance_list": [5e-4, 3.59e-4],
-#     "decay_factor_list": [2.5e-5, 2.5e-7],
-# }
 
 
 #final paper
