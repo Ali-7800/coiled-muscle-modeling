@@ -1,0 +1,69 @@
+"""Utilty functions for muscle construction"""
+
+import numpy as np
+from numba import njit
+import sympy as sp
+
+
+@njit(cache=True)
+def helix_arclength(k, r, helix_length):
+    return helix_length * np.sqrt((2 * np.pi * r * k) ** 2 + 1)
+
+
+@njit(cache=True)
+def helix_length_per_coil(k, r):
+    return np.sqrt((2 * np.pi * r * k) ** 2 + 1) / k
+
+
+@njit(cache=True)
+def conical_helix_length(start_radius, cone_slope, height, n_turns_per_length):
+    k = 2 * np.pi * n_turns_per_length
+    m = cone_slope
+    end_radius = start_radius + m * height
+    a = k * start_radius / np.sqrt((m ** 2) + 1)
+    b = k * end_radius / np.sqrt((m ** 2) + 1)
+    length_at_a = (a * np.sqrt(a ** 2 + 1) + np.arcsinh(a)) / 2
+    length_at_b = (b * np.sqrt(b ** 2 + 1) + np.arcsinh(b)) / 2
+    length = (m ** 2 + 1) * (length_at_b - length_at_a) / (m * k)
+    return length
+
+def constant_profile(val, s):
+    return val
+
+
+def linear_profile(start_val, slope, s):
+    return start_val + (slope * s)
+
+
+def box_profile(box_to_total_length_ratio, val, s):
+    box_length = box_to_total_length_ratio
+    non_box_length = (1 - box_to_total_length_ratio) / 2
+    box = 1 / (1 + sp.exp(-100 * (s - non_box_length))) - 1 / (
+        1 + sp.exp(-100 * (s - box_length - non_box_length))
+    )
+    return val * box
+
+def tracation_separation_curve_force(distance,normalized_distance_vector,k,separation_distance,decay_factor):
+    spring_force = np.zeros_like(normalized_distance_vector)
+    spring_force = (
+        k
+        * distance
+        * normalized_distance_vector
+        * (distance <= separation_distance)
+    )
+    spring_force += (
+        k
+        * (separation_distance)
+        * np.exp(-(distance - separation_distance) / decay_factor)
+        * normalized_distance_vector
+        * (distance > separation_distance)
+    )
+    return spring_force
+
+def hertzian_contact(k_repulsive,penetration_strain,normalized_distance_vector):
+    idx_penetrate = np.where(penetration_strain <= 0)[0]
+    k_contact = np.zeros(penetration_strain.shape[0])
+    k_contact_temp = -k_repulsive * np.abs(penetration_strain) ** (1.5)
+    k_contact[idx_penetrate] += k_contact_temp[idx_penetrate]
+    contact_force = k_contact * normalized_distance_vector
+    return contact_force,idx_penetrate
