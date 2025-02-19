@@ -1,7 +1,7 @@
 import numpy as np
 import os
 from elastica import *
-from examples.ArtificialMusclesCases import *
+from coiled_muscle_modeling import *
 from tqdm import tqdm
 
 

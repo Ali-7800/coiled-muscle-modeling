@@ -4,7 +4,7 @@ from elastica import *
 from coiled_muscle_modeling import *
 import matplotlib
 
-matplotlib.use("TkAgg")
+# matplotlib.use("TkAgg")
 from matplotlib import pyplot as plt
 from elastica._linalg import (
     _batch_product_i_ik_to_k,
@@ -90,7 +90,9 @@ fiber_connection_settings = Dict2Class(fiber_connection_settings_dict)
 # test_muscle = Liuyang_monocoil(experimental_data=True)
 # test_muscle = Samuel_monocoil_paper(coil_radius_modifier=1.03,fiber_radius_modifier=0.97,muscle_length=10e-3,experimental_data=True)
 # test_muscle = Samuel_supercoil_paper(experimental_data=True,muscle_length=10e-3)
-test_muscle = robot_supercoil_paper(experimental_data=True,muscle_length=10)
+# test_muscle = robot_supercoil_paper(experimental_data=False,muscle_length=10)
+test_muscle = Samuel_monocoil_paper(coil_radius_modifier=1.03,fiber_radius_modifier=0.97,muscle_length=10e-3,experimental_data=False)
+
 
 
 
@@ -105,7 +107,7 @@ sim_settings_dict = {
     "save_data": True,
     "return_data": True,
     "povray_viz": True,
-    "additional_curves": True,
+    "additional_curves": False,
     "additional_identifier": "",
     "save_folder": "",  # do not change
 }
@@ -122,9 +124,9 @@ tested_idx = [0,2, 4, 6, -6]
 
 # tested_idx = range(len(test_muscle.passive_force_experimental))
 # tested_idx = range(len(test_muscle.passive_force_experimental)-5)
-# additional_curve_list = []
+additional_curve_list = []
 
-additional_curve_list = [(test_muscle.passive_list, "Passive Force", "k")]
+# additional_curve_list = [(test_muscle.passive_list, "Passive Force", "k")]
 # additional_curve_list = [(test_muscle.no_gap_passive,"experiments","k")]
 
 

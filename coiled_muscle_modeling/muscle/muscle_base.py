@@ -515,7 +515,7 @@ class CoiledMuscle:
                         decay_factor=self_contact_settings.decay_factor,
                     )
 
-    def connect_muscle_rods(self, simulation, connection_settings, connection_model):
+    def connect_muscle_rods(self, simulation, connection_settings):
         """Apply connection model between muscle fibers in muscle in simulation.
 
         Parameters

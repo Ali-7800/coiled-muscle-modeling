@@ -378,10 +378,20 @@ def get_fiber_geometry(
         # radius_dict[i] = start_radius_list[i] + taper_slope_list[i] * s
         radius_dict[i] = radial_profile_list[i](s)
         k_dict[i] = 2 * np.pi * (2 * int(CCW_list[i]) - 1) * turns_per_length_list[i]
-
-    direction_dict[0] = direction[0] * N.i + direction[1] * N.j + direction[2] * N.k
-    normal_dict[0] = normal[0] * N.i + normal[1] * N.j + normal[2] * N.k
-    binormal_dict[0] = binormal[0] * N.i + binormal[1] * N.j + binormal[2] * N.k
+    # direction_dict[0] = direction[0] * N.i + direction[1] * N.j + direction[2] * N.k
+    # normal_dict[0] = normal[0] * N.i + normal[1] * N.j + normal[2] * N.k
+    # binormal_dict[0] = binormal[0] * N.i + binormal[1] * N.j + binormal[2] * N.k
+    direction_dict[0] = vc.Vector.zero
+    normal_dict[0] =  vc.Vector.zero
+    binormal_dict[0] =  vc.Vector.zero
+    unit_array = [1*N.i,1*N.j,1*N.k]
+    for a,b,c,unit in zip(direction,normal,binormal,unit_array):
+        if a>1e-14:
+            direction_dict[0] += a*unit
+        if b>1e-14:
+            normal_dict[0] += b*unit
+        if c>1e-14:
+            binormal_dict[0] += c*unit
     position_dict[0] = s * direction_dict[0]
 
     curve_angle = np.arange(0, (n_elem + 1)) * length / (n_elem + 1)

@@ -180,6 +180,10 @@ class Samuel_monocoil_paper:
         self.properties = Dict2Class(nylon_material_properties_dict)
         self.name = "Samuel_monocoil_paper"
         self.cross_sectional_area = 0.5027
+        self.passive_strain_experimental = np.linspace(0, 0.20, 20)  # strain in %
+        self.passive_force_experimental = np.linspace(0, 5, 20)  # force in N
+        self.active_strain_experimental = np.linspace(-0.24, 0.3, 10)  # strain in %
+        self.active_force_experimental = np.linspace(0, 2.2, 20)  # force in N
 
         if experimental_data == True:
             self.passive_list = []
@@ -188,16 +192,12 @@ class Samuel_monocoil_paper:
                         "ExperimentalData/SamuelMuscles/Monocoil/paper_passive.txt"
                 )
             )
-            self.passive_strain_experimental = np.linspace(0, 0.20, 20)  # strain in %
-            self.passive_force_experimental = np.linspace(0, 5, 20)  # force in N
             self.active_list = []
             self.active_list.append(
                 np.loadtxt(
                         "ExperimentalData/SamuelMuscles/Monocoil/paper_active.txt"
                     )
                 )
-            self.active_strain_experimental = np.linspace(-0.24, 0.3, 10)  # strain in %
-            self.active_force_experimental = np.linspace(0, 2.2, 20)  # force in N
             self.temperature_strain = np.loadtxt(
                 "ExperimentalData/SamuelMuscles/Monocoil/StrainTemp/data.txt"
             )

@@ -49,7 +49,8 @@ def muscle_stretching_actuation_simulator(
 
     # connects rods if there is more than one
     muscle.connect_muscle_rods(
-        muscle_sim, connection_settings=fiber_connection_settings
+        muscle_sim,
+        connection_settings=fiber_connection_settings
     )
 
     # Add damping
