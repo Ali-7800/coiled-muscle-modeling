@@ -16,9 +16,9 @@ First **create the fork repository and clone** to your local machine.
 We recommend using python version above 3.10.
 
 ```bash
-conda create --name TCPA-modeling-env
-conda activate TCPA-modeling-env
-conda install pip
+conda create --name coiled-muscle-modeling-env
+conda activate coiled-muscle-modeling-env
+conda install python==3.10
 ```
 
 3. Setup [`poetry`](https://python-poetry.org) and `dependencies`!
