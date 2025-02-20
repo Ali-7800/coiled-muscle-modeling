@@ -46,9 +46,9 @@ def grid_muscle_stretching_actuation_simulator(
     # create coiled muscle
     for i in range(grid_settings.width):
         for j in range(grid_settings.height):
-            muscle_geometry_i_j,muscle_properties_i_j = grid_settings.property_function(input_muscle.geometry, input_muscle.properties,i,j,grid_settings.width,grid_settings.height)
+            muscle_geometry_i_j,muscle_properties_i_j,sim_settings_i_j = grid_settings.property_function(input_muscle.geometry, input_muscle.properties,input_muscle.sim_settings,i,j,grid_settings.width,grid_settings.height)
             muscle_grid[(i,j)] = CoiledMuscle(
-                muscle_geometry_i_j,muscle_properties_i_j,input_muscle.sim_settings
+                muscle_geometry_i_j,muscle_properties_i_j,sim_settings_i_j
             )
 
             muscle_grid[(i,j)].append_muscle_to_sim(muscle_sim)
@@ -215,8 +215,8 @@ def grid_muscle_stretching_actuation_simulator(
             step=1,
             vis3D=False,
             visXY=True,
-            visXZ=False,
-            visZY=False,
+            visXZ=True,
+            visZY=True,
             x_limits=[
                 -input_muscle.geometry.muscle_length / 2,
                 grid_settings.width*input_muscle.geometry.muscle_length / 2,

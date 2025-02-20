@@ -2,12 +2,6 @@ import numpy as np
 import os
 from elastica import *
 from coiled_muscle_modeling import *
-from matplotlib import pyplot as plt
-from elastica._linalg import (
-    _batch_product_i_ik_to_k,
-    _batch_norm,
-)
-
 
 # how the muscle is constrained
 constrain_settings_dict = {
@@ -88,31 +82,35 @@ test_muscle = Samuel_monocoil_paper(coil_radius_modifier=1.03,fiber_radius_modif
 
 old_coil_radius_profile = test_muscle.geometry.radial_profile_list[0]
 old_fiber_radius = test_muscle.geometry.fiber_radius
-def coil_radius_fiber_radius_grid(geometry,material_properties,i,j,width,height):
-    coil_radius_range = np.linspace(0.8,1.2,width)
-    fiber_radius_range = np.linspace(0.8,1.2,height)
+old_n_elem_per_coil = test_muscle.sim_settings.n_elem_per_coil
+old_nu = test_muscle.sim_settings.nu
+def coil_radius_fiber_radius_grid(geometry,material_properties,sim_settings,i,j,width,height):
+    coil_radius_range = np.linspace(0.75,1.25,width)
+    fiber_radius_range = np.linspace(0.75,1.25,height)
     def new_coil_radius_profile(s):
         return coil_radius_range[i]*old_coil_radius_profile(s)
     geometry.radial_profile_list[0] = new_coil_radius_profile
+    sim_settings.n_elem_per_coil = int(old_n_elem_per_coil*max(coil_radius_range[i],1)*max(1/fiber_radius_range[i],1))
+    # sim_settings.nu = max(1/fiber_radius_range[i],1)*old_nu
     geometry.fiber_radius = fiber_radius_range[j]*old_fiber_radius
     geometry.start_position = np.array([i*geometry.muscle_length/2,j*geometry.muscle_length/2,0])
-    return geometry,material_properties
+    return geometry,material_properties,sim_settings
 
 grid_settings_dict = {
-    "width": 20,
-    "height": 20,
+    "width": 25,
+    "height": 25,
     "property_function": coil_radius_fiber_radius_grid,
 }
 grid_settings = Dict2Class(grid_settings_dict)
 
 sim_settings_dict = {
     "sim_name": "PassiveForceTest",
-    "final_time": 10,  # seconds
+    "final_time": 20,  # seconds
     "rendering_fps": 20,
     "LaplaceFilter": False,
     "LaplaceFilterOrder": 7,
     "plot_video": True,
-    "save_data": True,
+    "save_data": False,
     "return_data": True,
     "povray_viz": True,
     "additional_curves": False,
@@ -127,7 +125,7 @@ for i in range(len(test_muscle.geometry.n_ply_per_coil_level)):
     n_muscles *= test_muscle.geometry.n_ply_per_coil_level[i]
 
 
-tested_idx = [2]
+tested_idx = [-1]
 # tested_idx = [0, -6]
 
 # tested_idx = range(len(test_muscle.passive_force_experimental))
