@@ -1,4 +1,4 @@
-"""Utilty functions for muscle construction"""
+"""Utilty functions amd classes"""
 
 import numpy as np
 from numba import njit

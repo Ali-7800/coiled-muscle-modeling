@@ -2,9 +2,6 @@ import numpy as np
 import os
 from elastica import *
 from coiled_muscle_modeling import *
-import matplotlib
-
-# matplotlib.use("TkAgg")
 from matplotlib import pyplot as plt
 from elastica._linalg import (
     _batch_product_i_ik_to_k,
@@ -108,7 +105,7 @@ sim_settings_dict = {
     "return_data": True,
     "povray_viz": True,
     "additional_curves": False,
-    "additional_identifier": "",
+    "additional_identifier": "test_force_scaling",
     "save_folder": "",  # do not change
 }
 sim_settings = Dict2Class(sim_settings_dict)
@@ -207,11 +204,8 @@ elif not constrain_settings.isometric_test and constrain_settings.isobaric_test:
     # sim_settings.final_time = 5
     for i in tested_idx:
         forcing_settings.force_mag = test_muscle.passive_force_experimental[i] / (
-            1e-3
-            * n_muscles
-            * test_muscle.properties.youngs_modulus
+            n_muscles
             * test_muscle.sim_settings.E_scale
-            * base_area
         )
         print(
             "Current Force:",

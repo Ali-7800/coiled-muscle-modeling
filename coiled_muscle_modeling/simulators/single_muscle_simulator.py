@@ -88,13 +88,7 @@ def muscle_stretching_actuation_simulator(
             muscle_sim, self_contact_settings=self_contact_settings
         )
 
-    base_area = np.pi * input_muscle.geometry.fiber_radius ** 2
-    force_scale = (
-        1e-3
-        * forcing_settings.force_mag
-        * input_muscle.properties.youngs_modulus
-        * base_area
-    )
+    force_scale = forcing_settings.force_mag
     end_force = (
         force_scale * forcing_settings.end_force_direction
     )  # np.array([0.0, 0.0, 1.0])
