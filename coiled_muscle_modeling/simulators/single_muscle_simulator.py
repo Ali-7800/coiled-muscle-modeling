@@ -1,6 +1,7 @@
 import numpy as np
 import os
 from elastica import *
+from svt import plot_video_with_surface
 from coiled_muscle_modeling import *
 
 class MuscleCase(
@@ -224,8 +225,6 @@ def muscle_stretching_actuation_simulator(
         )
 
     if sim_settings.povray_viz:
-        import pickle
-
         if constrain_settings.isometric_test == True:
             filename = (
                 sim_settings.save_folder
@@ -253,43 +252,10 @@ def muscle_stretching_actuation_simulator(
                 + ".dat"
             )
 
-        file = open(filename, "wb")
-        pickle.dump(post_processing_dict_list, file)
-        file.close()
+        save_muscle_rods_povray(post_processing_dict_list,filename,sim_settings.save_folder)
 
-    if sim_settings.save_data:
+    if sim_settings.rhino_viz:
         # Save data as npz file
-        time = np.array(post_processing_dict_list[0]["time"])
-
-        n_muscle_rod = len(muscle.muscle_rods)
-
-        muscle_rods_position_history = np.zeros(
-            (n_muscle_rod, time.shape[0], 3, n_elem + 1)
-        )
-        muscle_rods_radius_history = np.zeros((n_muscle_rod, time.shape[0], n_elem))
-        muscle_rods_tangent_history = np.zeros((n_muscle_rod, time.shape[0], 3, n_elem))
-        muscle_rods_internal_force_history = np.zeros(
-            (n_muscle_rod, time.shape[0], 3, n_elem + 1)
-        )
-        muscle_rods_external_force_history = np.zeros(
-            (n_muscle_rod, time.shape[0], 3, n_elem + 1)
-        )
-
-        for i in range(n_muscle_rod):
-            muscle_rods_position_history[i, :, :, :] = np.array(
-                post_processing_dict_list[i]["position"]
-            )
-            muscle_rods_radius_history[i, :, :] = np.array(
-                post_processing_dict_list[i]["radius"]
-            )
-            directors = np.array(post_processing_dict_list[i]["directors"])
-            muscle_rods_tangent_history[i, :, :, :] = np.array(directors[:, 2, :, :])
-            muscle_rods_internal_force_history[i, :, :, :] = np.array(
-                post_processing_dict_list[i]["internal_force"]
-            )
-            muscle_rods_external_force_history[i, :, :, :] = np.array(
-                post_processing_dict_list[i]["external_force"]
-            )
         if constrain_settings.isometric_test == True:
             data_filename = (
                 sim_settings.sim_name
@@ -324,12 +290,8 @@ def muscle_stretching_actuation_simulator(
                 + ".npz"
             )
 
-        np.savez(
-            os.path.join(sim_settings.save_folder, data_filename),
-            time=time,
-            muscle_rods_position_history=muscle_rods_position_history,
-            muscle_rods_radius_history=muscle_rods_radius_history,
-        )
+        save_muscle_rods_rihno(post_processing_dict_list,data_filename,sim_settings.save_folder)
+
 
     if sim_settings.return_data:
         return post_processing_dict_list

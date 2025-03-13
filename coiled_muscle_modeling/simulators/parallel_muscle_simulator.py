@@ -2,6 +2,12 @@ import numpy as np
 import os
 from elastica import *
 from coiled_muscle_modeling import *
+from mesh_pyelastica import (
+    MeshRigidBodyRodFreeJoint,
+    MeshRigidBody,
+    MeshRigidBodyPointSpring,
+)
+from svt import plot_video_with_surface
 
 
 class MuscleCase(
@@ -252,20 +258,9 @@ def parallel_muscle_contraction_simulation(
         # actuate muscle
         if sim_settings.contraction and muscle == first_muscle:
             if sim_settings.contraction:
-                # muscle.actuate(
-                #     muscle_sim,
-                #     ArtficialMuscleActuation,
-                #     contraction_time=sim_settings.time_untwisting,
-                #     start_time=sim_settings.untwisting_start_time,
-                #     kappa_change=muscle_sim_settings.actuation_kappa_change,
-                #     room_temperature=muscle_sim_settings.actuation_start_temperature,
-                #     end_temperature=muscle_sim_settings.actuation_end_temperature,
-                #     youngs_modulus_coefficients=muscle_properties.youngs_modulus_coefficients,
-                #     thermal_expansion_coefficient=muscle_properties.thermal_expansion_coefficient,
-                # )
                 muscle.actuate(
                 muscle_sim,
-                ArtficialMuscleActuationDecoupled,
+                ArtficialMuscleActuation,
                 contraction_time=sim_settings.time_untwisting,
                 start_time=sim_settings.untwisting_start_time,
                 kappa_change=muscle_sim_settings.actuation_kappa_change,
@@ -285,7 +280,6 @@ def parallel_muscle_contraction_simulation(
             second_connect_idx=0,
             k=connection_k,#k=1e-2,
             nu=1e-2,
-            E_scale=muscle_sim_settings.E_scale,
             distance_to_point_from_center=distance_to_point_from_center,
             direction_to_point_from_center=direction_to_point_from_center,
         )
@@ -367,52 +361,12 @@ def parallel_muscle_contraction_simulation(
         pickle.dump(post_processing_dict_list, file)
         file.close()
 
-    if sim_settings.save_data:
-        # Save data as npz file
-        time = np.array(post_processing_dict_list[0]["time"])
-
-        n_muscle_rod = len(post_processing_dict_list)
-
-        muscle_rods_position_history = np.zeros(
-            (n_muscle_rod, time.shape[0], 3, n_elem + 1)
-        )
-        muscle_rods_radius_history = np.zeros((n_muscle_rod, time.shape[0], n_elem))
-        muscle_rods_tangent_history = np.zeros((n_muscle_rod, time.shape[0], 3, n_elem))
-        muscle_rods_internal_force_history = np.zeros(
-            (n_muscle_rod, time.shape[0], 3, n_elem + 1)
-        )
-        muscle_rods_external_force_history = np.zeros(
-            (n_muscle_rod, time.shape[0], 3, n_elem + 1)
-        )
-
-        for i in range(n_muscle_rod):
-            muscle_rods_position_history[i, :, :, :] = np.array(
-                post_processing_dict_list[i]["position"]
-            )
-            muscle_rods_radius_history[i, :, :] = np.array(
-                post_processing_dict_list[i]["radius"]
-            )
-            directors = np.array(post_processing_dict_list[i]["directors"])
-            muscle_rods_tangent_history[i, :, :, :] = np.array(directors[:, 2, :, :])
-            muscle_rods_internal_force_history[i, :, :, :] = np.array(
-                post_processing_dict_list[i]["internal_force"]
-            )
-            muscle_rods_external_force_history[i, :, :, :] = np.array(
-                post_processing_dict_list[i]["external_force"]
-            )
-
-        np.savez(
-            os.path.join(
-                save_folder,
-                sim_settings.sim_name
-                + first_input_muscle.name
-                + second_input_muscle.name
-                + ".npz",
-            ),
-            time=time,
-            muscle_rods_position_history=muscle_rods_position_history,
-            muscle_rods_radius_history=muscle_rods_radius_history,
-        )
+    if sim_settings.rhino_viz:
+        data_filename = (sim_settings.sim_name
+                        + first_input_muscle.name
+                        + second_input_muscle.name
+                        + ".npz")
+        save_muscle_rods_rihno(post_processing_dict_list,data_filename,save_folder)
 
     if sim_settings.return_data:
         return post_processing_dict_list

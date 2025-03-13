@@ -1,5 +1,7 @@
 from elastica import *
 import numpy as np
+import os
+import pickle
 
 # Add callback functions for plotting position of the rod later on
 class MuscleCallBack(CallBackBaseClass):
@@ -66,3 +68,50 @@ class MeshRigidBodyCallBack(CallBackBaseClass):
             self.callback_params["directors"].append(system.director_collection.copy())
             system.update_faces()
             return
+
+def save_muscle_rods_rihno(post_processing_dict_list,filename,save_folder):
+    # Save data as npz file
+    time = np.array(post_processing_dict_list[0]["time"])
+    n_elem = np.array(post_processing_dict_list[0]["position"]).shape[-1]
+    n_rods = len(post_processing_dict_list)
+
+    position_history = np.zeros(
+        (n_rods, time.shape[0], 3, n_elem + 1)
+    )
+    radius_history = np.zeros((n_rods, time.shape[0], n_elem))
+
+    for i in range(n_rods):
+        position_history[i, :, :, :] = np.array(
+            post_processing_dict_list[i]["position"]
+        )
+        radius_history[i, :, :] = np.array(
+            post_processing_dict_list[i]["radius"]
+        )
+
+    np.savez(
+            os.path.join(save_folder, filename),
+            time=time,
+            position_history=position_history,
+            radius_history=radius_history,
+        )
+    
+def save_muscle_rods_povray(post_processing_dict_list,filename,save_folder):
+    # Save data as npz file
+    data = {}
+    data["time"] = np.array(post_processing_dict_list[0]["time"])
+    
+    #add probe data
+    probe_data = {}
+    probe_data["position"] = post_processing_dict["position"]
+    probe_data["radius"] = post_processing_dict["radius"]
+    probe_data["directors"] = post_processing_dict["directors"]
+    data["probe_data"] = probe_data
+    
+    save_file = os.path.join(save_folder, filename)
+    if os.path.exists(save_file):
+        os.remove(save_file)
+    else:
+        os.makedirs(os.path.dirname(save_file), exist_ok=True)
+    file = open(save_file, "wb")
+    pickle.dump(data, file)
+    file.close()

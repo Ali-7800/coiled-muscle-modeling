@@ -1,8 +1,6 @@
-from coiled_muscle_modeling.post_processing.matplotlib_plot import (
-    plot_video_with_surface,
-)
 from coiled_muscle_modeling.post_processing._callback import (
     MeshRigidBodyCallBack,
     MuscleCallBack,
+    save_muscle_rods_rihno,
+    save_muscle_rods_povray,
 )
-# from coiled_muscle_modeling.post_processing.muscle_renderer import *
