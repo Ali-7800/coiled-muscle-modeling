@@ -6,9 +6,13 @@ from mesh_pyelastica import (
     MeshRigidBodyRodFreeJoint,
     MeshRigidBody,
     MeshRigidBodyPointSpring,
+    MeshRigidBodyCallBack,
 )
-from svt import plot_video_with_surface
-
+from svt import (
+    plot_video_with_surface,
+    PovraySceneDataFile,
+    RhinoSceneDataFile,
+)
 
 class MuscleCase(
     BaseSystemCollection,
@@ -35,8 +39,9 @@ def parallel_muscle_contraction_simulation(
     connection_k = 1e4
     # create new sim
     muscle_sim = MuscleCase()
-    post_processing_dict_list = []  # list which collected data will be append
-
+    first_muscle_post_processing_dict_list = []  # list which collected muscle 1 data will be append
+    second_muscle_post_processing_dict_list = []  # list which collected muscle 2 data will be append
+    
     # save folder
     current_path = os.getcwd()
     save_folder = os.path.join(
@@ -87,11 +92,11 @@ def parallel_muscle_contraction_simulation(
     muscle_sim.append(rigid_body)
 
     # rigid body callback
-    post_processing_dict_list.append(defaultdict(list))
+    rigid_body_post_processing_dict = defaultdict(list)
     muscle_sim.collect_diagnostics(rigid_body).using(
         MeshRigidBodyCallBack,
         step_skip=step_skip,
-        callback_params=post_processing_dict_list[0],
+        callback_params=rigid_body_post_processing_dict,
     )
 
     # constrain rigid beam
@@ -162,6 +167,10 @@ def parallel_muscle_contraction_simulation(
         first_muscle_fiber_connection_settings,
         second_muscle_fiber_connection_settings,
     ]
+    post_processing_dict_lists = [
+        first_muscle_post_processing_dict_list,
+        second_muscle_post_processing_dict_list,
+        ]
 
     for (
         muscle,
@@ -273,7 +282,7 @@ def parallel_muscle_contraction_simulation(
 
         # connect muscle to rigid body
         muscle.connect_to_rod(
-            joint=MeshRigidBodyRodJoint,
+            joint=MeshRigidBodyRodFreeJoint,
             simulation=muscle_sim,
             rod=rigid_body,
             first_connect_idx=0,
@@ -326,7 +335,7 @@ def parallel_muscle_contraction_simulation(
             + ".mp4"
         )
         plot_video_with_surface(
-            post_processing_dict_list,
+            post_processing_dict_lists[i],
             folder_name=save_folder,
             video_name=filename_video,
             fps=sim_settings.rendering_fps,
@@ -346,10 +355,8 @@ def parallel_muscle_contraction_simulation(
                 muscle_geometry.muscle_length * 2,
             ],
         )
-
-    if sim_settings.povray_viz:
-        import pickle
-
+    
+    if sim_settings.povray_viz or sim_settings.rihno_viz:
         filename = (
             save_folder
             + "/"
@@ -357,16 +364,20 @@ def parallel_muscle_contraction_simulation(
             + second_input_muscle.name
             + ".dat"
         )
-        file = open(filename, "wb")
-        pickle.dump(post_processing_dict_list, file)
-        file.close()
+        if sim_settings.povray_viz:  
+                datafile = PovraySceneDataFile(name=filename,time=post_processing_dict_lists[0][0]["time"])
+                datafile.add_rod_group("Active muscle",post_processing_dict_lists[0])
+                datafile.add_rod_group("Passive muscle",post_processing_dict_lists[0])
+                datafile.add_dynamic_mesh("Rigid body",rigid_body_mesh,rigid_body_post_processing_dict)
+                datafile.save_to(save_folder)
 
-    if sim_settings.rhino_viz:
-        data_filename = (sim_settings.sim_name
-                        + first_input_muscle.name
-                        + second_input_muscle.name
-                        + ".npz")
-        save_muscle_rods_rihno(post_processing_dict_list,data_filename,save_folder)
+        if sim_settings.rhino_viz:
+            datafile = RhinoSceneDataFile(name=filename,time=post_processing_dict_lists[0][0]["time"])
+            datafile.add_rod_group("Active muscle",post_processing_dict_lists[0])
+            datafile.add_rod_group("Passive muscle",post_processing_dict_lists[0])
+            datafile.add_dynamic_mesh("Rigid body",rigid_body_mesh,rigid_body_post_processing_dict)
+            datafile.save_to(save_folder)
+        
 
     if sim_settings.return_data:
-        return post_processing_dict_list
+        return post_processing_dict_lists,rigid_body_post_processing_dict

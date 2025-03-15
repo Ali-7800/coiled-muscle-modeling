@@ -1,7 +1,11 @@
 import numpy as np
 import os
 from elastica import *
-from svt import plot_video_with_surface
+from svt import (
+    plot_video_with_surface,
+    PovraySceneDataFile,
+    RhinoSceneDataFile,
+)
 from coiled_muscle_modeling import *
 
 class MuscleCase(
@@ -223,12 +227,9 @@ def muscle_stretching_actuation_simulator(
                 2.1 * input_muscle.geometry.muscle_length,
             ],
         )
-
-    if sim_settings.povray_viz:
+    if sim_settings.povray_viz or sim_settings.rhino_viz:
         if constrain_settings.isometric_test == True:
             filename = (
-                sim_settings.save_folder
-                + "/"
                 + sim_settings.sim_name
                 + "_strain_"
                 + str(forcing_settings.desired_muscle_strain)
@@ -240,8 +241,6 @@ def muscle_stretching_actuation_simulator(
             )
         elif constrain_settings.isobaric_test == True:
             filename = (
-                sim_settings.save_folder
-                + "/"
                 + sim_settings.sim_name
                 + "_force_mag_"
                 + str(forcing_settings.force_mag)
@@ -251,47 +250,15 @@ def muscle_stretching_actuation_simulator(
                 + sim_settings.additional_identifier
                 + ".dat"
             )
+            if sim_settings.povray_viz:  
+                datafile = PovraySceneDataFile(name=filename,time=post_processing_dict_list[0]["time"])
+                datafile.add_rod_group(input_muscle.name,post_processing_dict_list)
+                datafile.save_to(sim_settings.save_folder)
 
-        save_muscle_rods_povray(post_processing_dict_list,filename,sim_settings.save_folder)
-
-    if sim_settings.rhino_viz:
-        # Save data as npz file
-        if constrain_settings.isometric_test == True:
-            data_filename = (
-                sim_settings.sim_name
-                + "_strain_"
-                + str(forcing_settings.desired_muscle_strain)
-                + "_"
-                + input_muscle.name
-                + "_"
-                + sim_settings.additional_identifier
-                + ".npz"
-            )
-        elif constrain_settings.isobaric_test == True:
-            data_filename = (
-                sim_settings.sim_name
-                + "_force_mag_"
-                + str(forcing_settings.force_mag)
-                + "_"
-                + input_muscle.name
-                + "_"
-                + sim_settings.additional_identifier
-                + ".npz"
-            )
-        else:
-            data_filename = (
-                sim_settings.sim_name
-                + "_temperature_"
-                + str(input_muscle.sim_settings.actuation_end_temperature)
-                + "_"
-                + input_muscle.name
-                + "_"
-                + sim_settings.additional_identifier
-                + ".npz"
-            )
-
-        save_muscle_rods_rihno(post_processing_dict_list,data_filename,sim_settings.save_folder)
-
+            if sim_settings.rhino_viz:
+                datafile = RhinoSceneDataFile(name=filename,time=post_processing_dict_list[0]["time"])
+                datafile.add_rod_group(input_muscle.name,post_processing_dict_list)
+                datafile.save_to(sim_settings.save_folder)
 
     if sim_settings.return_data:
         return post_processing_dict_list
