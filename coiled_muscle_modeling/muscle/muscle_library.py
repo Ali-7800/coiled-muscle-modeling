@@ -21,7 +21,50 @@ nylon_material_properties_dict = {
     "velocity_damping_coefficient": 1e5,
 }
 
-class Samuel_monocoil:
+class HierarchicalMuscleBase:
+    """
+    Base hierarchical muscle properties class.
+    All muscles in library should be derived from this one.
+    """
+    def __init__(self) -> None:
+        pass
+
+    def reduce(self,lost_link_per_fiber_length:float):
+        """
+        This method reduces the muscle hierarchy level by 1 (As in uncoils the muscle by one level)
+        Examples: 
+        if class is a supercoiled muscle it converts class into a ply
+        if class is a hypercoiled muscle it converts class into a supercoiled ply
+        """
+        self.geometry.radial_profile_list = self.geometry.radial_profile_list[1:]
+        self.geometry.turns_per_length_list = self.geometry.turns_per_length_list[1:]
+        self.geometry.CCW_list = self.geometry.CCW_list[1:]
+        self.geometry.n_ply_per_coil_level = self.geometry.n_ply_per_coil_level[1:]
+        self.geometry.initial_link_per_fiber_length -= lost_link_per_fiber_length
+
+    def increase(
+            self,
+            radial_profile:callable,
+            turns_per_length:float,
+            CCW:bool,
+            n_ply_per_coil:int,
+            additional_link_per_fiber_length:float):
+        """
+        This method increases the muscle hierarchy level by 1 (As in coils the muscle an extra time)
+        Examples: 
+        if class is a monocoiled muscle it converts class into a supercoiled class
+        if class is a supercoiled muscle it converts class into a hypercoiled class
+        """
+        self.geometry.radial_profile_list.insert(0,radial_profile)
+        self.geometry.turns_per_length_list.insert(0,turns_per_length)
+        self.geometry.CCW_list.insert(0,CCW)
+        self.geometry.n_ply_per_coil_level.insert(0,n_ply_per_coil)
+        self.geometry.initial_link_per_fiber_length += additional_link_per_fiber_length
+
+
+
+
+class SamuelMonocoil(HierarchicalMuscleBase):
     def __init__(self,coil_radius_modifier,fiber_radius_modifier,muscle_length, experimental_data=False) -> None:
         actuation_power = 0.85 
         muscle_sim_settings_dict = {
@@ -132,7 +175,7 @@ class Samuel_monocoil:
 
 
 
-class Samuel_monocoil_paper:
+class SamuelPaperMonocoil(HierarchicalMuscleBase):
     def __init__(self,coil_radius_modifier,fiber_radius_modifier,muscle_length,experimental_data=False) -> None:
         actuation_power = 0.85  # experimental_actuation_slope/actuation_slope_value_at_1
         muscle_sim_settings_dict = {
@@ -207,7 +250,7 @@ class Samuel_monocoil_paper:
 
 
 
-class Samuel_supercoil:
+class SamuelSupercoil(HierarchicalMuscleBase):
     def __init__(self,muscle_length,experimental_data=False) -> None:
         actuation_power = 2.6
         muscle_sim_settings_dict = {
@@ -308,7 +351,7 @@ class Samuel_supercoil:
             )  # this is the strain after the muscle is loaded passively
 
 
-class Samuel_supercoil_paper:
+class SamuelPaperSupercoil(HierarchicalMuscleBase):
     def __init__(self,muscle_length, experimental_data=False) -> None:
         actuation_power = 2.6 
         muscle_sim_settings_dict = {
@@ -399,7 +442,7 @@ class Samuel_supercoil_paper:
 
 
 
-class robot_supercoil_paper:
+class robot_supercoil_paper(HierarchicalMuscleBase):
     def __init__(self,muscle_length, experimental_data=False) -> None:
         actuation_power = 2.6
         E_scale = 1e4
@@ -488,7 +531,7 @@ class robot_supercoil_paper:
             )
             self.post_passive_strain = 0.0423674 #from datasheet
 
-class Samuel_supercoil_stl_single_fiber:
+class Samuel_supercoil_single_fiber(HierarchicalMuscleBase):
     def __init__(self, muscle_length,experimental_data=False) -> None:
         actuation_power = 2.6
         muscle_sim_settings_dict = {
@@ -552,7 +595,7 @@ class Samuel_supercoil_stl_single_fiber:
         self.geometry = Dict2Class(muscle_geometry_dict)
         self.properties = Dict2Class(nylon_material_properties_dict)
         if experimental_data:
-            self.name = "Samuel_supercoil_stl_single_fiber"
+            self.name = "Samuel_supercoil_single_fiber"
             self.experimental_tensile_test_single_fiber = np.loadtxt(
                 "ExperimentalData/SamuelMuscles/Supercoil/supercoiled_one_fiber_tensile_test.txt"
             )
