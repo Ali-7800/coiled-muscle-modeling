@@ -43,7 +43,7 @@ class DataCurve(MeasuredDataCollection):
         Check.object_class(
             data_collection,
             MeasuredDataCollection,
-            "data_collectio")
+            "data_collection")
         Check.validity(
             type,
             "type",
@@ -282,65 +282,125 @@ class HierarchicalMuscleBase:
             self,
             **kwargs:DataCurve
             ) -> None:
-            self.experiment_curves = []
-            self.simulation_curves = []
+            self.experiment_curves = {}
+            self.simulation_curves = {}
+            self.displacement_force_curves = {}
+            self.temperature_length_curves = {}
             for curve_key in kwargs.keys():
                 Check.object_class(kwargs[curve_key],DataCurve,"given data curve")
                 self.append(kwargs[curve_key])
+            
+            self.equivalent_curves = {"Displacement-Force":[("Displacement","Force"),("Strain","Force"),("Strain","Stress")],"Temperature-Length":{("Temperature","Strain"),("Temperature","Displacement")}}
         
-        def append(self,data_collection:DataCurve):
+        def append(self,data_collection:DataCurve,classification:str):
             Check.object_class(data_collection,DataCurve,"given data curve")
+            Check.object_class(classification,"curve classification",self.equivalent_curves.keys())
             if data_collection.type == "Simulation":
-                self.simulation_curves.append(data_collection)
-            elif data_collection == "Experiment":
-                self.experiment_curves.append(data_collection)
+                self.simulation_curves.add(data_collection)
+            elif data_collection.type == "Experiment":
+                self.experiment_curves.add(data_collection)
+            
+            if classification == "Displacement-Force":
+                self.displacement_force_curves.add(data_collection)
+            elif classification == "Temperature-Length":
+                self.temperature_length_curves.add(data_collection)
         
-        def add_curve_from_file(self,file_path:str,curve_name:str,curve_type,x_axis_unit:Unit,y_axis_unit:Unit):
+        def add_curve_from_file(self,file_path:str,curve_name:str,curve_type:str,x_axis_unit:Unit,y_axis_unit:Unit):
             Check.condition(file_path.endswith(".txt"),ValueError,"data must be stored in a txt file")
+            Check.condition(curve_type,"curve type",DataCurve.valid_data_types())
             data = np.loadtxt(file_path)
             Check.condition(data.shape[-1]==2,ValueError,"Data file must contain only two data columns")
-            x_label,y_label = self.classify_curve(x_axis_unit,y_axis_unit)
+            classification = self.classify_curve(x_axis_unit,y_axis_unit)
             measured_data_collection = MeasuredDataCollection()
-            measured_data_collection.append(x_label,MeasuredData(data[:, 0],x_axis_unit))
-            measured_data_collection.append(y_label,MeasuredData(data[:, 1],y_axis_unit))
+            measured_data_collection.append("x",MeasuredData(data[:, 0],x_axis_unit))
+            measured_data_collection.append("y",MeasuredData(data[:, 1],y_axis_unit))
             curve = DataCurve()
-            curve.append(curve_name,measured_data_collection,curve_type)
+            curve.append(curve_name,measured_data_collection,curve_type,classification)
             self.append(measured_data_collection)
         
-        def append_curves_from_folder(self,folder_path:str,curves_name:str,curves_type,x_axis_unit:Unit,y_axis_unit:Unit):
+        def append_curves_from_folder(self,folder_path:str,curves_name:str,curves_type:str,x_axis_unit:Unit,y_axis_unit:Unit):
+            Check.condition(curves_type,"curves type",DataCurve.valid_data_types())
             for i,file in enumerate(os.listdir(folder_path)):
                 file_path = os.path.join(folder_path, file)
                 Check.condition(file_path.endswith(".txt"),ValueError,"All data in folder must be stored in txt files")
                 data = np.loadtxt(file_path)
                 Check.condition(data.shape[-1]==2,ValueError,"Data file must contain only two data columns")
-                x_label,y_label = self.classify_curve(x_axis_unit,y_axis_unit)
+                classification = self.classify_curve(x_axis_unit,y_axis_unit)
                 measured_data_collection = MeasuredDataCollection()
-                measured_data_collection.append(x_label,MeasuredData(data[:, 0],x_axis_unit))
-                measured_data_collection.append(y_label,MeasuredData(data[:, 1],y_axis_unit))
+                measured_data_collection.append("x",MeasuredData(data[:, 0],x_axis_unit))
+                measured_data_collection.append("y",MeasuredData(data[:, 1],y_axis_unit))
                 curve = DataCurve()
-                curve.append(curves_name+"_{0}".format(i),measured_data_collection,curves_type)
+                curve.append(curves_name+"_{0}".format(i),measured_data_collection,curves_type,classification)
                 self.append(measured_data_collection)
+        
+        def plot_curves(
+            self,
+            curve_type:str,
+            x_axis_unit:Unit
+            ,y_axis_unit:Unit,
+            ):
+            Check.condition(curve_type,"curve type",DataCurve.valid_data_types())
+            x_label,y_label,classification = self.classify_curve(x_axis_unit,y_axis_unit) 
+            if curve_type == "Simulation":
+                type_set = self.simulation_curves
+            elif curve_type == "Experiment":
+                type_set = self.experiment_curves
+            
+            if classification == "Displacement-Force":
+                class_set = self.displacement_force_curves
+            elif classification == "Temperature-Length":
+                class_set = self.temperature_length_curves
+            
+            plotting_set = type_set & class_set
+            for data_collection in plotting_set:
+                x_key = data_collection.keys()[0]
+                y_key = data_collection.keys()[1]
+                x = getattr(data_collection,x_key)
+                y = getattr(data_collection,y_key)
+                self.class_conversion(x_key,x_label,x)
+                self.class_conversion(y_key,y_label,y)
+                data_collection.plot2D(x_key,y_key)
+        
+        def class_conversion(self,label:str,target_label:str,data:MeasuredData):
+            if (label == "Displacement") and (target_label == "Strain"):
+                #divide data by initial length
+                pass
+            elif (label == "Strain") and (target_label == "Displacement"):
+                #multiply  data by initial length
+                pass 
+            elif (label == "Force") and (target_label == "Stress"):
+                #divide data by muscle cross sectional area
+                pass
+            elif (target_label == "Force") and (label == "Stress"):
+                #multiply data by muscle cross sectional area
+                pass
         
         @staticmethod
         def classify_curve(x_axis_unit,y_axis_unit):
             if x_axis_unit.dimension() == "(length)" and y_axis_unit.dimension() == "(mass*length)/(time*time)":
                 x_label = "Displacement"
                 y_label = "Force"
+                classification = "Displacement-Force"
             elif x_axis_unit.dimension() == "()" and y_axis_unit.dimension() == "(mass*length)/(time*time)":
                 x_label = "Strain"
                 y_label = "Force"
+                classification = "Displacement-Force"
             elif x_axis_unit.dimension() == "()" and y_axis_unit.dimension() == "(mass)/(time*time*length)":
                 x_label = "Strain"
                 y_label = "Stress"
+                classification = "Displacement-Force"
             elif x_axis_unit.dimension() == "(temperature)" and y_axis_unit.dimension() == "()":
                 x_label = "Temperature"
                 y_label = "Strain"
+                classification = "Temperature-Length"
             elif x_axis_unit.dimension() == "(temperature)" and y_axis_unit.dimension() == "(length)":
                 x_label = "Temperature"
-                y_label = "Muscle Length"
+                y_label = "Displacement"
+                classification = "Temperature-Length"
             else:
                 ValueError("x axis dimensions and y axis dimensions do not make a known curve type, please check units or add new curve type")
-            return x_label,y_label
+            return x_label,y_label,classification
+        
 
     
     class Connection:
