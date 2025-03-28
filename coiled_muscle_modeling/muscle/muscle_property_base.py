@@ -4,59 +4,7 @@ import numpy as np
 import sympy as sp
 import os
 from numba import njit
-from svt import (Unit,DerivedUnit,SI,Check,MeasuredDataCollection,MeasuredData)
-
-class DataCurve(MeasuredDataCollection):
-    """
-    Data curve class.
-    for storing 2D collections of data
-    """
-    def __init__(self, **kwargs: tuple(MeasuredDataCollection,str)) -> None:
-        Check.max_length(kwargs.keys(),"keyword arguments",1,"At most one keyword argument should be given")
-        if kwargs.keys()==1:
-            self.name = kwargs.keys()[0]
-            Check.object_class(
-                        kwargs[self.name],
-                        tuple,
-                        "keyword argument",
-                        "Every keyword given to Data must be in the form of (MeasuredDataCollection,str), where the string is one of {0}".format(self.valid_data_types())
-                    )
-            Check.object_class(
-                kwargs[self.name][0],
-                MeasuredDataCollection,
-                "",
-                "First tuple element must be an instance of MeasuredDataCollection")
-            Check.validity(
-                kwargs[self.name][1],
-                "Second tuple element",
-                self.valid_data_types
-            )
-            Check.length(kwargs[self.name][0].keys(),"curve",2)
-            super().__init__()
-            self.append(self.name,kwargs[self.name][0])
-            self.type = kwargs[self.name][1]
-    
-    def append(self,name:str,data_collection:MeasuredDataCollection,type:str):
-        self.name = name
-        Check.condition(hasattr(self,"type"),ValueError,"DataCurve already has a curve")
-        Check.object_class(name,str,"name")
-        Check.object_class(
-            data_collection,
-            MeasuredDataCollection,
-            "data_collection")
-        Check.validity(
-            type,
-            "type",
-            self.valid_data_types
-        )
-        Check.length(data_collection.keys(),"data_collection",2)
-        super().__init__()
-        self.append(name,data_collection)
-        self.type = type
-    
-    @staticmethod
-    def valid_data_types():
-        return ["Simulation","Experiment"]
+from svt import (Unit,SI,Check,Measured)
 
 class HierarchicalMuscleBase:
     """
@@ -246,9 +194,9 @@ class HierarchicalMuscleBase:
         def __init__(
             self,
             density = 1090,  # kg/m^3
-            density_unit = DerivedUnit([SI.kilogram()],3*[SI.meter()],default_power=3),
+            density_unit = SI.kilogram()/(SI.meter())**3,
             youngs_modulus = 1925,  # MPa at 25 degrees
-            youngs_modulus_unit = SI.pascal().with_prefix("M"),
+            youngs_modulus_unit = SI.pascal("M"),
             poisson_ratio = 0.5,
             thermal_expansion_coefficient = 1.44e-4,  # 1/°C 8e-5  8e-5
             friction_coefficient = 5e-1,
@@ -273,107 +221,41 @@ class HierarchicalMuscleBase:
             self.friction_coefficient = friction_coefficient
             self.velocity_damping_coefficient = velocity_damping_coefficient
         
-    class CurveCollection:
+    class MuscleCurve(Measured.Curve):
         """
         Hierarchical muscle curve collection class.
         This is for storing experimental and simulated curve collections for later plotting
         """
         def __init__(
             self,
-            **kwargs:DataCurve
+            x:Measured,
+            y:Measured,
+            cross_sectional_area:Measured,
+            muscle_length:Measured,
+            type:str,
             ) -> None:
-            self.experiment_curves = {}
-            self.simulation_curves = {}
-            self.displacement_force_curves = {}
-            self.temperature_length_curves = {}
-            for curve_key in kwargs.keys():
-                Check.object_class(kwargs[curve_key],DataCurve,"given data curve")
-                self.append(kwargs[curve_key])
-            
+            super().__init__(x, y)
+            Check.validity(type,"Curve type",self.valid_types())
+            self.type = type
+            self.muscle_length = muscle_length
+            self.cross_sectional_area = cross_sectional_area
+            self.x_label,self.y_label,self.classification = self.classify_curve(self.x.unit,self.y.unit)
             self.equivalent_curves = {"Displacement-Force":[("Displacement","Force"),("Strain","Force"),("Strain","Stress")],"Temperature-Length":{("Temperature","Strain"),("Temperature","Displacement")}}
         
-        def append(self,data_collection:DataCurve,classification:str):
-            Check.object_class(data_collection,DataCurve,"given data curve")
-            Check.object_class(classification,"curve classification",self.equivalent_curves.keys())
-            if data_collection.type == "Simulation":
-                self.simulation_curves.add(data_collection)
-            elif data_collection.type == "Experiment":
-                self.experiment_curves.add(data_collection)
-            
-            if classification == "Displacement-Force":
-                self.displacement_force_curves.add(data_collection)
-            elif classification == "Temperature-Length":
-                self.temperature_length_curves.add(data_collection)
         
-        def add_curve_from_file(self,file_path:str,curve_name:str,curve_type:str,x_axis_unit:Unit,y_axis_unit:Unit):
-            Check.condition(file_path.endswith(".txt"),ValueError,"data must be stored in a txt file")
-            Check.condition(curve_type,"curve type",DataCurve.valid_data_types())
-            data = np.loadtxt(file_path)
-            Check.condition(data.shape[-1]==2,ValueError,"Data file must contain only two data columns")
-            classification = self.classify_curve(x_axis_unit,y_axis_unit)
-            measured_data_collection = MeasuredDataCollection()
-            measured_data_collection.append("x",MeasuredData(data[:, 0],x_axis_unit))
-            measured_data_collection.append("y",MeasuredData(data[:, 1],y_axis_unit))
-            curve = DataCurve()
-            curve.append(curve_name,measured_data_collection,curve_type,classification)
-            self.append(measured_data_collection)
-        
-        def append_curves_from_folder(self,folder_path:str,curves_name:str,curves_type:str,x_axis_unit:Unit,y_axis_unit:Unit):
-            Check.condition(curves_type,"curves type",DataCurve.valid_data_types())
-            for i,file in enumerate(os.listdir(folder_path)):
-                file_path = os.path.join(folder_path, file)
-                Check.condition(file_path.endswith(".txt"),ValueError,"All data in folder must be stored in txt files")
-                data = np.loadtxt(file_path)
-                Check.condition(data.shape[-1]==2,ValueError,"Data file must contain only two data columns")
-                classification = self.classify_curve(x_axis_unit,y_axis_unit)
-                measured_data_collection = MeasuredDataCollection()
-                measured_data_collection.append("x",MeasuredData(data[:, 0],x_axis_unit))
-                measured_data_collection.append("y",MeasuredData(data[:, 1],y_axis_unit))
-                curve = DataCurve()
-                curve.append(curves_name+"_{0}".format(i),measured_data_collection,curves_type,classification)
-                self.append(measured_data_collection)
-        
-        def plot_curves(
-            self,
-            curve_type:str,
-            x_axis_unit:Unit
-            ,y_axis_unit:Unit,
-            ):
-            Check.condition(curve_type,"curve type",DataCurve.valid_data_types())
-            x_label,y_label,classification = self.classify_curve(x_axis_unit,y_axis_unit) 
-            if curve_type == "Simulation":
-                type_set = self.simulation_curves
-            elif curve_type == "Experiment":
-                type_set = self.experiment_curves
-            
-            if classification == "Displacement-Force":
-                class_set = self.displacement_force_curves
-            elif classification == "Temperature-Length":
-                class_set = self.temperature_length_curves
-            
-            plotting_set = type_set & class_set
-            for data_collection in plotting_set:
-                x_key = data_collection.keys()[0]
-                y_key = data_collection.keys()[1]
-                x = getattr(data_collection,x_key)
-                y = getattr(data_collection,y_key)
-                self.class_conversion(x_key,x_label,x)
-                self.class_conversion(y_key,y_label,y)
-                data_collection.plot2D(x_key,y_key)
-        
-        def class_conversion(self,label:str,target_label:str,data:MeasuredData):
+        def class_conversion(self,label:str,target_label:str,data:Measured):
             if (label == "Displacement") and (target_label == "Strain"):
                 #divide data by initial length
-                pass
+                data.scale(1/self.muscle_length)
             elif (label == "Strain") and (target_label == "Displacement"):
-                #multiply  data by initial length
-                pass 
+                #multiply data by initial length
+                data.scale(self.muscle_length)
             elif (label == "Force") and (target_label == "Stress"):
                 #divide data by muscle cross sectional area
-                pass
-            elif (target_label == "Force") and (label == "Stress"):
+                data.scale(1/self.cross_sectional_area)
+            elif (label == "Stress") and (target_label == "Force"):
                 #multiply data by muscle cross sectional area
-                pass
+                data.scale(self.cross_sectional_area)
         
         @staticmethod
         def classify_curve(x_axis_unit,y_axis_unit):
@@ -400,6 +282,10 @@ class HierarchicalMuscleBase:
             else:
                 ValueError("x axis dimensions and y axis dimensions do not make a known curve type, please check units or add new curve type")
             return x_label,y_label,classification
+        
+        @staticmethod
+        def valid_types():
+            return ["Simulation","Experiment"]
         
 
     
@@ -447,21 +333,13 @@ class HierarchicalMuscleBase:
             super().__init__()
 
         @staticmethod
-        def strain():
-            return DerivedUnit([SI.meter()],[SI.meter()])
+        def strain_percent():
+            return 100*SI.meter()/SI.meter()
         
         @staticmethod
         def MPa():
-            return SI.pascal().with_prefix("M")
+            return SI.pascal("M")
         
         @staticmethod
         def mm():
-            return SI.meter().with_prefix("mm")
-        
-        @staticmethod
-        def meter_2():
-            return DerivedUnit(2*[SI.meter()])
-        
-        @staticmethod
-        def mm_2():
-            return DerivedUnit(2*[SI.meter().with_prefix("mm")])
+            return SI.meter("mm")
