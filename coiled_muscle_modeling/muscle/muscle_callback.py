@@ -1,5 +1,5 @@
 from elastica import CallBackBaseClass
-from svt import Measured,Unit,SI
+from svt import Measured,Unit
 
 class AnalysisDict(dict):
     def __init__(self,unit_collection):
