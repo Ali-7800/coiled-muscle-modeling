@@ -1,13 +1,14 @@
 from elastica import *
 import numpy as np
-from coiled_muscle_modeling.muscle.muscle_fiber_init_symbolic import (
+from coiled_muscle_modeling.muscle.muscle_fiber_init import (
     get_fiber_geometry,
 )
 from coiled_muscle_modeling.muscle.muscle_utils import (
     helix_arclength,
 )
-from coiled_muscle_modeling.post_processing._callback import (
-    MuscleCallBack,
+from coiled_muscle_modeling.muscle.muscle_callback import (
+    MuscleRodCallBack,
+    AnalysisDict,
 )
 
 from elastica.experimental.connection_contact_joint.parallel_connection import (
@@ -27,17 +28,15 @@ class CoiledMuscle:
     """
     This class initilizes a coiled muscle out of a collection of coiled cosserat rods.
 
-        Attributes
-        ----------
+    Attributes
+    ----------
 
 
     """
 
     def __init__(
         self,
-        muscle_geometry,
-        muscle_properties,
-        muscle_sim_settings,
+        muscle
     ):
 
         """
@@ -52,21 +51,22 @@ class CoiledMuscle:
             Dictionary containing simulation settings.
 
         """
-        self.muscle_sim_settings = muscle_sim_settings
-        self.muscle_properties = muscle_properties
-        self.muscle_geometry = muscle_geometry
+        self.muscle_sim_settings = muscle.sim_settings
+        self.muscle_properties = muscle.properties
+        self.muscle_geometry = muscle.geometry
+        self.muscle_connection = muscle.
         self.n_turns = (
-            muscle_geometry.turns_per_length_list[0] * muscle_geometry.muscle_length
+            self.muscle_geometry.turns_per_length_list[0] * self.muscle_geometry.muscle_length
         )
-        self.n_elem = int(muscle_sim_settings.n_elem_per_coil * self.n_turns)
+        self.n_elem = int(self.muscle_sim_settings.n_elem_per_coil * self.n_turns)
         # print(self.n_elem)
         self.muscle_rods = {}
         self.muscle_rods_start_actuation_properties = {}
 
         self.rod_ids = [
-            ("rod_id", l) for l in range(muscle_geometry.n_ply_per_coil_level[0])
+            ("rod_id", l) for l in range(self.muscle_geometry.n_ply_per_coil_level[0])
         ]
-        self.n_coil_levels = len(muscle_geometry.n_ply_per_coil_level)
+        self.n_coil_levels = len(self.muscle_geometry.n_ply_per_coil_level)
 
         # create unique rod ids for each fiber
         i = 1
@@ -74,19 +74,19 @@ class CoiledMuscle:
             self.rod_ids = [
                 (*a, b)
                 for a in self.rod_ids
-                for b in range(muscle_geometry.n_ply_per_coil_level[i])
+                for b in range(self.muscle_geometry.n_ply_per_coil_level[i])
             ]
             i += 1
 
         for rod_id in self.rod_ids:
             fiber_offset_list = np.zeros((self.n_coil_levels,))
-            fiber_offset_list[0] = muscle_geometry.angular_offset
+            fiber_offset_list[0] = self.muscle_geometry.angular_offset
             for coil_level in range(1, self.n_coil_levels):
                 fiber_offset_list[coil_level] = (
                     2
                     * np.pi
                     * rod_id[coil_level + 1]
-                    / muscle_geometry.n_ply_per_coil_level[coil_level]
+                    / self.muscle_geometry.n_ply_per_coil_level[coil_level]
                 )
             # initialize start actuation properties
             self.muscle_rods_start_actuation_properties[
@@ -118,15 +118,15 @@ class CoiledMuscle:
                 injected_twist,
             ) = get_fiber_geometry(
                 n_elem=self.n_elem,
-                radial_profile_list=muscle_geometry.radial_profile_list,
-                start_position=muscle_geometry.start_position,
-                direction=muscle_geometry.direction,
-                normal=muscle_geometry.normal,
+                radial_profile_list=self.muscle_geometry.radial_profile_list,
+                start_position=self.muscle_geometry.start_position,
+                direction=self.muscle_geometry.direction,
+                normal=self.muscle_geometry.normal,
                 offset_list=fiber_offset_list,
-                length=muscle_geometry.muscle_length,
-                turns_per_length_list=muscle_geometry.turns_per_length_list,
-                initial_link_per_fiber_length=muscle_geometry.initial_link_per_fiber_length,
-                CCW_list=muscle_geometry.CCW_list,
+                length=self.muscle_geometry.muscle_length,
+                turns_per_length_list=self.muscle_geometry.turns_per_length_list,
+                initial_link_per_fiber_length=self.muscle_geometry.initial_link_per_fiber_length,
+                CCW_list=self.muscle_geometry.CCW_list,
                 check_twist_difference=True,
                 position_noise_scale=self.muscle_sim_settings.position_noise_scale,
             )
@@ -140,7 +140,7 @@ class CoiledMuscle:
             ] = np.zeros_like(fiber_director_collection)
 
             np.random.seed(0)
-            fiber_radius = muscle_geometry.fiber_radius * np.ones(
+            fiber_radius = self.muscle_geometry.fiber_radius * np.ones(
                 self.n_elem
             ) + self.muscle_sim_settings.radial_noise_scale * np.random.uniform(
                 -1.0, 1.0, self.n_elem
@@ -150,13 +150,13 @@ class CoiledMuscle:
             self.muscle_rods[rod_id] = CosseratRod.straight_rod(
                 self.n_elem,
                 fiber_start,
-                muscle_geometry.direction,
-                muscle_geometry.normal,
+                self.muscle_geometry.direction,
+                self.muscle_geometry.normal,
                 fiber_length,
                 fiber_radius,
-                muscle_properties.density,
-                youngs_modulus=muscle_properties.youngs_modulus,
-                shear_modulus=muscle_properties.shear_modulus,
+                self.muscle_properties.density,
+                youngs_modulus=self.muscle_properties.youngs_modulus,
+                shear_modulus=self.muscle_properties.shear_modulus,
                 position=fiber_position_collection,
                 directors=fiber_director_collection,
             )
@@ -244,7 +244,7 @@ class CoiledMuscle:
             self.muscle_rods[rod_id].rest_kappa[:] = self.muscle_rods[rod_id].kappa[:]
             # self.muscle_rods[rod_id].shear_matrix[2,2,:] *= 7e1
 
-    def muscle_callback(self, simulation, post_processing_dict_list, step_skip):
+    def muscle_callback(self, simulation, analysis_dict_list,rendering_dict_list, step_skip):
         """Adds callback to muscle rods in simulation.
 
 
@@ -252,7 +252,9 @@ class CoiledMuscle:
         ----------
         simulation :
             Elastica Simulation
-        post_processing_dict_list: List
+        analysis_dict_list: List
+            list to store callback dictionary for each fiber
+        rendering_dict_list: List
             list to store callback dictionary for each fiber
 
         Returns
@@ -260,16 +262,19 @@ class CoiledMuscle:
 
         """
         for rod_id in self.rod_ids:
-            post_processing_dict_list.append(
+            rendering_dict_list.append(
                 defaultdict(list)
             )  # list which collected data will be append
+            analysis_dict_list.append(
+                AnalysisDict()
+            )  # list which collected data will be append
+            
             # set the diagnostics for rod and collect data
             simulation.collect_diagnostics(self.muscle_rods[rod_id]).using(
-                MuscleCallBack,
+                MuscleRodCallBack,
                 step_skip=step_skip,
-                callback_params=post_processing_dict_list[
-                    len(post_processing_dict_list) - 1
-                ],
+                analysis_dict= rendering_dict_list[len(post_processing_dict_list) - 1],
+                rendering_dict= rendering_dict_list[len(post_processing_dict_list) - 1],
             )
 
     def add_forcing_to_muscle(self, simulation, *args, **kwargs):
@@ -539,6 +544,171 @@ class CoiledMuscle:
 
         # rod_id_pairs = rod_pairing_function(self.rod_ids)
         pass
+    
+    def supercoil_connect(self, simulation, connection_settings):
+        """temp method for supercoil connection.
 
+        Parameters
+        ----------
+        simulation :
+            Elastica Simulation
+        Returns
+        -------
+
+        """
+        if len(self.rod_ids) > 1:
+            rod_id_pairs = [
+                (a, b)
+                for idx, a in enumerate(self.rod_ids)
+                for b in self.rod_ids[idx + 1 :]
+            ]
+
+            # Connect the three fibers in each supercoil
+            # k_val = 6e0# 1.5e2
+            # k_repulsive_val = 1e1#1e1
+            rod_one_direction_vec_in_material_frame_above = {}
+            rod_one_direction_vec_in_material_frame_below = {}
+            rod_two_direction_vec_in_material_frame_above = {}
+            rod_two_direction_vec_in_material_frame_below = {}
+            offset_btw_rods_above = {}
+            offset_btw_rods_below = {}
+            rest_matrix_above = {}
+            rest_matrix_below = {}
+
+            for pair in rod_id_pairs:
+                (
+                    rod_one_direction_vec_in_material_frame,
+                    rod_two_direction_vec_in_material_frame,
+                    offset_btw_rods,
+                    rest_matrix,
+                ) = get_connection_vector_straight_straight_rod_with_rest_matrix(
+                    self.muscle_rods[pair[0]],
+                    self.muscle_rods[pair[1]],
+                    (0, self.n_elem),
+                    (0, self.n_elem),
+                )
+                print("parallel",np.mean(offset_btw_rods)*1000)
+                for i in range(connection_settings.connection_range):
+                    (
+                        rod_one_direction_vec_in_material_frame_above[(pair, i)],
+                        rod_two_direction_vec_in_material_frame_above[(pair, i)],
+                        offset_btw_rods_above[(pair, i)],
+                        rest_matrix_above[(pair, i)],
+                    ) = get_connection_vector_straight_straight_rod_with_rest_matrix(
+                        self.muscle_rods[pair[0]],
+                        self.muscle_rods[pair[1]],
+                        (0, self.n_elem - 1 - i),
+                        (1 + i, self.n_elem),
+                    )
+                    print("above",np.mean(offset_btw_rods_above[(pair, i)])*1000)
+                    (
+                        rod_one_direction_vec_in_material_frame_below[(pair, i)],
+                        rod_two_direction_vec_in_material_frame_below[(pair, i)],
+                        offset_btw_rods_below[(pair, i)],
+                        rest_matrix_below[(pair, i)],
+                    ) = get_connection_vector_straight_straight_rod_with_rest_matrix(
+                        self.muscle_rods[pair[0]],
+                        self.muscle_rods[pair[1]],
+                        (1 + i, self.n_elem),
+                        (0, self.n_elem - 1 - i),
+                    )
+                    print("below",np.mean(offset_btw_rods_below[(pair, i)])*1000)
+
+                for elem in range(self.n_elem):
+                    simulation.connect(
+                        first_rod=self.muscle_rods[pair[0]],
+                        second_rod=self.muscle_rods[pair[1]],
+                        first_connect_idx=elem,
+                        second_connect_idx=elem,
+                    ).using(
+                        Surface2SurfaceParallelConnection,
+                        k=connection_settings.k_val_list[0]* self.muscle_rods[pair[0]].shear_matrix[
+                                    2, 2, elem
+                                ],
+                        nu=connection_settings.nu,
+                        k_repulsive=connection_settings.k_repulsive_val* self.muscle_rods[pair[0]].shear_matrix[
+                                    2, 2, elem
+                                ],
+                        friction_coefficient=connection_settings.friction_coefficient,
+                        velocity_damping_coefficient=connection_settings.velocity_damping_coefficient,
+                        separation_distance = connection_settings.separation_distance_list[0],
+                        decay_factor = connection_settings.decay_factor_list[0],
+                        rod_one_direction_vec_in_material_frame=rod_one_direction_vec_in_material_frame[
+                            :, elem
+                        ],
+                        rod_two_direction_vec_in_material_frame=rod_two_direction_vec_in_material_frame[
+                            :, elem
+                        ],
+                        offset_btw_rods=offset_btw_rods[elem],
+                        rest_rotation_matrix=rest_matrix[:, :, elem],
+                    )
+                    for i in range(connection_settings.connection_range):
+                        if elem > i:
+                            simulation.connect(
+                                first_rod=self.muscle_rods[pair[0]],
+                                second_rod=self.muscle_rods[pair[1]],
+                                first_connect_idx=elem,
+                                second_connect_idx=elem - i - 1,
+                            ).using(
+                                Center2CenterParallelConnection,
+                                k=connection_settings.k_val_list[1]* self.muscle_rods[pair[0]].shear_matrix[
+                                    2, 2, elem - i - 1
+                                ],
+                                nu=connection_settings.nu,
+                                k_repulsive=connection_settings.k_repulsive_val
+                                * self.muscle_rods[pair[0]].shear_matrix[
+                                    2, 2, elem - i - 1
+                                ],
+                                friction_coefficient=connection_settings.friction_coefficient,
+                                velocity_damping_coefficient=connection_settings.velocity_damping_coefficient,
+                                separation_distance = connection_settings.separation_distance_list[1],
+                                decay_factor = connection_settings.decay_factor_list[1],
+                                rod_one_direction_vec_in_material_frame=rod_one_direction_vec_in_material_frame_below[
+                                    (pair, i)
+                                ][
+                                    :, elem - i - 1
+                                ],
+                                rod_two_direction_vec_in_material_frame=rod_two_direction_vec_in_material_frame_below[
+                                    (pair, i)
+                                ][
+                                    :, elem - i - 1
+                                ],
+                                offset_btw_rods=offset_btw_rods_below[(pair, i)][elem - i - 1],
+                                rest_rotation_matrix=rest_matrix_below[(pair, i)][
+                                    :, :, elem - i - 1
+                                ],
+                            )
+                        if elem < self.n_elem - 1 - i:
+                            simulation.connect(
+                                first_rod=self.muscle_rods[pair[0]],
+                                second_rod=self.muscle_rods[pair[1]],
+                                first_connect_idx=elem,
+                                second_connect_idx=elem + 1 + i,
+                            ).using(
+                                Center2CenterParallelConnection,
+                                k=connection_settings.k_val_list[1]* self.muscle_rods[pair[0]].shear_matrix[
+                                    2, 2, elem
+                                ],
+                                nu=connection_settings.nu,
+                                k_repulsive=connection_settings.k_repulsive_val* self.muscle_rods[pair[0]].shear_matrix[
+                                    2, 2, elem
+                                ],
+                                friction_coefficient=connection_settings.friction_coefficient,
+                                velocity_damping_coefficient=connection_settings.velocity_damping_coefficient,
+                                separation_distance = connection_settings.separation_distance_list[1],
+                                decay_factor = connection_settings.decay_factor_list[1],
+                                rod_one_direction_vec_in_material_frame=rod_one_direction_vec_in_material_frame_above[
+                                    (pair, i)
+                                ][
+                                    :, elem
+                                ],
+                                rod_two_direction_vec_in_material_frame=rod_two_direction_vec_in_material_frame_above[
+                                    (pair, i)
+                                ][:, elem],
+                                offset_btw_rods=offset_btw_rods_above[(pair, i)][elem],
+                                rest_rotation_matrix=rest_matrix_above[(pair, i)][
+                                    :, :, elem
+                                ],
+                           )
         
             
