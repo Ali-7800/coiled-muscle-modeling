@@ -15,8 +15,8 @@ class HierarchicalMuscleBase:
         sim_settings,
         geometry,
         properties,
-        connection,
-        contact,
+        connection_model,
+        self_contact_model,
         unit_collection) -> None:
         Check.object_class(sim_settings,HierarchicalMuscleBase.SimSettings)
         self.sim_settings = sim_settings
@@ -24,10 +24,10 @@ class HierarchicalMuscleBase:
         self.geometry = geometry
         Check.object_class(properties,HierarchicalMuscleBase.MaterialProperties)
         self.properties = properties
-        Check.object_class(connection,HierarchicalMuscleBase.Interaction)
-        self.connection = connection
-        Check.object_class(contact,HierarchicalMuscleBase.Interaction)
-        self.contact = contact
+        Check.object_class(connection_model,HierarchicalMuscleBase.NoInteractionModel)
+        self.connection_model = connection_model
+        Check.object_class(self_contact_model,HierarchicalMuscleBase.NoInteractionModel)
+        self.self_contact_model = self_contact_model
         self.unit_collection = unit_collection
 
     def reduce(self,lost_link_per_fiber_length:float):
@@ -227,18 +227,38 @@ class HierarchicalMuscleBase:
             self.thermal_expansion_coefficient = thermal_expansion_coefficient.match_unit_to(unit_collection).value
             self.friction_coefficient = friction_coefficient
             self.velocity_damping_coefficient = velocity_damping_coefficient
-    
-    class Interaction:
+
+    class NoInteractionModel:
         """
-        Hierarchical muscle rod connection class.
-        This is for defining interactions between muscle fibers
+        Hierarchical muscle rod interaction model class.
+        This is for defining interactions between muscle fibers, by default it does nothing
         """
         def __init__(self) -> None:
             pass
 
-        def connect_rods(self,rod_id_pairs,muscle_rods):
+        def connect_rods(self,simulation,rod_id_pairs,muscle_rods,n_elem):
             pass
         
+        @staticmethod
+        def pair_rods_ids(rod_ids):
+            rod_id_pairs = [
+                (a, b)
+                for idx, a in enumerate(rod_ids)
+                for b in rod_ids[idx + 1 :]
+            ]
+            return rod_id_pairs
     
+    class InteractionBlockCollection:
+        """
+        Hierarchical muscle interaction block collection class.
+        For storing a collection of interaction block
+        """
+        def __init__(
+            self,
+            DistanceBlock,
+            AdhesionBlock,
+            ContactBlock,
+            Block,) -> None:
+            pass
         
     
