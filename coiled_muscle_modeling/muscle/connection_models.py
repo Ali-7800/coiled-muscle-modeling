@@ -4,15 +4,18 @@ from svt import Check
 from coiled_muscle_modeling.muscle.interaction_classes import (
     FixedElementParallelConnection,
 )
+from coiled_muscle_modeling.muscle.interaction_blocks import (
+    InteractionBlockCollection
+)
 from coiled_muscle_modeling.muscle.property_base import (HierarchicalMuscleBase,)
 from numba import njit
 
 class MultiFixedElementParallelConnectionModel(HierarchicalMuscleBase.NoInteractionModel):
     def __init__(
         self,
-        central_connection_blocks,
-        neighbor_connection_blocks,
-        n_neighbors,
+        central_connection_blocks:InteractionBlockCollection,
+        neighbor_connection_blocks:InteractionBlockCollection,
+        n_neighbors:int,
         ) -> None:
         super().__init__()
         self.central_connection_blocks = central_connection_blocks

@@ -4,6 +4,13 @@ import numpy as np
 import sympy as sp
 from numba import njit
 from svt import (Unit,SI,MiscUnits,Check,Measured)
+from coiled_muscle_modeling.muscle.interaction_blocks import (
+    AdhesionBlock,
+    DistanceBlock,
+    ContactBlock,
+    FrictionBlock,
+    TorqueBlock,
+)
 
 class HierarchicalMuscleBase:
     """
@@ -247,18 +254,5 @@ class HierarchicalMuscleBase:
                 for b in rod_ids[idx + 1 :]
             ]
             return rod_id_pairs
-    
-    class InteractionBlockCollection:
-        """
-        Hierarchical muscle interaction block collection class.
-        For storing a collection of interaction block
-        """
-        def __init__(
-            self,
-            DistanceBlock,
-            AdhesionBlock,
-            ContactBlock,
-            Block,) -> None:
-            pass
         
     

@@ -7,6 +7,8 @@ from elastica._linalg import (
     _batch_dot,
     _batch_matrix_transpose,
 )
+from svt import Check
+
 """
 Distance Blocks
 ------------------------------------------------------------------------------------------------------------------------------------------
@@ -410,3 +412,23 @@ class Surface2SurfaceOrientationPreservingTorque:
             rod_two_director_collection[:, :, index_two], torque_on_rod_two
         )
         return torque_on_rod_one_material_frame,torque_on_rod_two_material_frame
+
+class InteractionBlockCollection:
+        """
+        Interaction block collection class.
+        For storing a collection of interaction blocks
+        """
+        def __init__(
+            self,
+            distance_block,
+            adhesion_block:AdhesionBlock,
+            contact_block:ContactBlock,
+            friction_block:FrictionBlock,
+            torque_block:TorqueBlock) -> None:
+            
+            Check.condition(issubclass(distance_block,DistanceBlock),ValueError,"Must pass a class derived from DistanceBlock not an instance")
+            self.distance_block = distance_block
+            self.adhesion_block = adhesion_block
+            self.contact_block = contact_block
+            self.friction_block = friction_block
+            self.torque_block = torque_block
