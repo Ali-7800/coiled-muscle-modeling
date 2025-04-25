@@ -23,3 +23,4 @@ from coiled_muscle_modeling.muscle.interaction_classes import (
 from coiled_muscle_modeling.muscle.connection_models import (
     MultiFixedElementParallelConnectionModel
 )
+from coiled_muscle_modeling.muscle.units import MuscleUnits

@@ -22,18 +22,21 @@ class HierarchicalMuscleBase:
         sim_settings,
         geometry,
         properties,
+        damping,
         connection_model,
         self_contact_model,
         unit_collection) -> None:
-        Check.object_class(sim_settings,HierarchicalMuscleBase.SimSettings)
+        Check.object_class(sim_settings,HierarchicalMuscleBase.SimSettings,"sim_settings")
         self.sim_settings = sim_settings
-        Check.object_class(geometry,HierarchicalMuscleBase.Geometry)
+        Check.object_class(geometry,HierarchicalMuscleBase.Geometry,"geometry")
         self.geometry = geometry
-        Check.object_class(properties,HierarchicalMuscleBase.MaterialProperties)
+        Check.object_class(properties,HierarchicalMuscleBase.MaterialProperties,"properties")
         self.properties = properties
-        Check.object_class(connection_model,HierarchicalMuscleBase.NoInteractionModel)
+        Check.object_class(damping,HierarchicalMuscleBase.Damping,"damping")
+        self.damping = damping
+        Check.object_class(connection_model,HierarchicalMuscleBase.NoInteractionModel,"connection_model")
         self.connection_model = connection_model
-        Check.object_class(self_contact_model,HierarchicalMuscleBase.NoInteractionModel)
+        Check.object_class(self_contact_model,HierarchicalMuscleBase.NoInteractionModel,"self_contact_model")
         self.self_contact_model = self_contact_model
         self.unit_collection = unit_collection
 
@@ -88,7 +91,9 @@ class HierarchicalMuscleBase:
             CCW_list:list,
             n_ply_per_coil_level:list,) -> None:
             
-            self.fiber_radius = fiber_radius.match_unit_to(unit_collection).value
+            fiber_radius.match_unit_to(unit_collection)
+            self.fiber_radius = fiber_radius.value
+            self.measured_fiber_radius = fiber_radius
             self.radial_profile_list = radial_profile_list
             for profile in self.radial_profile_list:
                 Check.condition(callable(profile),ValueError,"Every radial profile must be callable")
@@ -96,15 +101,19 @@ class HierarchicalMuscleBase:
             self.direction = direction
             self.normal = normal
             self.angular_offset = angular_offset
-            self.muscle_length = muscle_length.match_unit_to(unit_collection).value
+            muscle_length.match_unit_to(unit_collection)
+            self.muscle_length = muscle_length.value
             self.turns_per_length_list = turns_per_length_list
-            for turns_per_length in self.turns_per_length_list:
+            for i,turns_per_length in enumerate(self.turns_per_length_list):
                 Check.condition(
                     isinstance(turns_per_length, Measured) and (turns_per_length.value>0),
                     ValueError,
                     "Every number of turns per length value should be a positive real number")
-                turns_per_length.match_unit_to(unit_collection).value
-            self.initial_link_per_fiber_length = initial_link_per_fiber_length.match_unit_to(unit_collection).value
+                length_per_turn = 1/turns_per_length
+                length_per_turn.match_unit_to(unit_collection)
+                self.turns_per_length_list[i] = 1/length_per_turn.value
+            initial_link_per_fiber_length.match_unit_to(unit_collection)
+            self.initial_link_per_fiber_length = initial_link_per_fiber_length.value
             self.CCW_list = CCW_list
             for ccw in CCW_list:
                 Check.object_class(
@@ -130,7 +139,7 @@ class HierarchicalMuscleBase:
             return n_rods
         
         def compute_cross_sectional_area(self):
-            return self.n_rods*np.pi*(self.fiber_radius**2)
+            return self.n_rods*np.pi*(self.measured_fiber_radius**2)
         
         @staticmethod
         @njit(cache=True)
@@ -157,11 +166,14 @@ class HierarchicalMuscleBase:
         
         @staticmethod
         def constant_profile(val:Measured,s,unit_collection:Unit.Collection):
-            return val.match_unit_to(unit_collection).value
+            val.match_unit_to(unit_collection)
+            return val.value
 
         @staticmethod
-        def linear_profile(start_val:Measured,slope, s,unit_collection:Unit.Collection):
-            return (start_val + (slope * s)).match_unit_to(unit_collection).value
+        def linear_profile(start_val:Measured,slope:Measured, s,unit_collection:Unit.Collection):
+            start_val.match_unit_to(unit_collection)
+            slope.match_unit_to(unit_collection)
+            return (start_val.value + (slope.value * s))
 
         @staticmethod
         def box_profile(box_to_total_length_ratio:float,val:Measured,s,unit_collection:Unit.Collection):
@@ -171,8 +183,17 @@ class HierarchicalMuscleBase:
             box = 1 / (1 + sp.exp(-100 * (s - non_box_length))) - 1 / (
                 1 + sp.exp(-100 * (s - box_length - non_box_length))
             )
-            return (val * box).match_unit_to(unit_collection).value
-            
+            val.match_unit_to(unit_collection)
+            return (val.value * box)
+    
+    class Damping:
+        def __init__(self,
+                    nu:float,
+                    laplace_filter= False,
+                    laplace_filter_order= 7,) -> None:
+            self.nu = nu
+            self.laplace_filter = laplace_filter
+            self.laplace_filter_order = laplace_filter_order
 
     class SimSettings:
         """
@@ -182,7 +203,6 @@ class HierarchicalMuscleBase:
             self,
             unit_collection:Unit.Collection,
             n_elem_per_coil:float,
-            nu:float,
             actuation_start_temperature:Measured,
             actuation_end_temperature:Measured,
             actuation_coefficient:float,
@@ -193,14 +213,15 @@ class HierarchicalMuscleBase:
             velocity_noise_scale = 0) -> None:
             
             self.n_elem_per_coil = n_elem_per_coil
-            self.nu = nu
             Check.condition(
                 actuation_end_temperature>actuation_start_temperature,
                 ValueError,
                 "Actuation end temperature must be higher than start temperature",
             )
-            self.actuation_start_temperature = actuation_start_temperature.match_unit_to(unit_collection).value
-            self.actuation_end_temperature = actuation_end_temperature.match_unit_to(unit_collection).value
+            actuation_start_temperature.match_unit_to(unit_collection)
+            self.actuation_start_temperature = actuation_start_temperature.value
+            actuation_end_temperature.match_unit_to(unit_collection)
+            self.actuation_end_temperature = actuation_end_temperature.value
             self.actuation_coefficient = actuation_coefficient
             self.actuation_power = actuation_power
             Check.condition(
@@ -228,10 +249,13 @@ class HierarchicalMuscleBase:
             friction_coefficient = 5e-1,
             velocity_damping_coefficient = 1e5,
             ) -> None:
-            self.density = density.match_unit_to(unit_collection).value
-            self.youngs_modulus = youngs_modulus.match_unit_to(unit_collection).value
+            density.match_unit_to(unit_collection)
+            self.density = density.value
+            youngs_modulus.match_unit_to(unit_collection)
+            self.youngs_modulus = youngs_modulus.value
             self.shear_modulus = self.youngs_modulus/(2 * (1 + poisson_ratio))
-            self.thermal_expansion_coefficient = thermal_expansion_coefficient.match_unit_to(unit_collection).value
+            thermal_expansion_coefficient.match_unit_to(unit_collection)
+            self.thermal_expansion_coefficient = thermal_expansion_coefficient.value
             self.friction_coefficient = friction_coefficient
             self.velocity_damping_coefficient = velocity_damping_coefficient
 
@@ -247,7 +271,7 @@ class HierarchicalMuscleBase:
             pass
         
         @staticmethod
-        def pair_rods_ids(rod_ids):
+        def pair_rod_ids(rod_ids):
             rod_id_pairs = [
                 (a, b)
                 for idx, a in enumerate(rod_ids)

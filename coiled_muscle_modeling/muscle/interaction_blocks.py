@@ -400,7 +400,7 @@ class Surface2SurfaceOrientationPreservingTorque:
 
     @staticmethod
     @njit(cache=True)
-    def orientation_preserving_torque(rod_one_rd2,rod_two_rd2,spring_force,rod_one_director_collection,rod_two_director_collection,index_one,index_two)
+    def orientation_preserving_torque(rod_one_rd2,rod_two_rd2,spring_force,rod_one_director_collection,rod_two_director_collection,index_one,index_two):
         # Compute torques due to the connection forces
         torque_on_rod_one = _batch_cross(rod_one_rd2, spring_force)
         torque_on_rod_two = _batch_cross(rod_two_rd2, -spring_force)

@@ -35,15 +35,15 @@ class MuscleCurve(Measured.Curve):
         
         @staticmethod
         def classify_curve(x_axis_unit,y_axis_unit):
-            if x_axis_unit.dimension() == "()" and y_axis_unit.dimension() == "(mass*length)/(time*time)":
+            if (x_axis_unit.dimension == Unit.Dimension([],[])) and (y_axis_unit.dimension == Unit.Dimension(["mass","length"],["time","time"])):
                 x_label = "Strain"
                 y_label = "Force"
                 classification = "Displacement-Force"
-            elif x_axis_unit.dimension() == "()" and y_axis_unit.dimension() == "(mass)/(time*time*length)":
+            elif (x_axis_unit.dimension == Unit.Dimension([],[])) and (y_axis_unit.dimension == Unit.Dimension(["mass"],["time","time","length"])):
                 x_label = "Strain"
                 y_label = "Stress"
                 classification = "Displacement-Force"
-            elif x_axis_unit.dimension() == "(temperature)" and y_axis_unit.dimension() == "()":
+            elif x_axis_unit.dimension == "(temperature)" and y_axis_unit.dimension == "()":
                 x_label = "Temperature"
                 y_label = "Strain"
                 classification = "Temperature-Length"
@@ -72,5 +72,5 @@ class MuscleFigure(MatplotlibFigure):
         curve.y.match_unit_to(self.y_unit)
         self._plotCurve(curve,
                         curve_label = "{0} ({1})".format(curve.name,curve.type),
-                        x_label = "{0} ({1})".format(self.x_label,self.x_unit.plot_symbol()),
-                        y_label = "{0} ({1})".format(self.y_label,self.y_unit.plot_symbol()))
+                        x_label = self.x_label,
+                        y_label = self.y_label)

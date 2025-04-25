@@ -15,12 +15,13 @@ class MuscleUnits(Unit.Collection):
     def strain_units():
         return Unit(symbol = Unit.Symbol(["m"],["m"]),
                     dimension = Unit.Dimension(["length"],["length"]),
+                    prefix= Unit.Prefix(""),
                     alternate_symbol = Unit.Symbol(["mm/mm"]),
                     alternate_prefix = Unit.Prefix(""),)
     @staticmethod
     def MPa():
-        return SI.pascal("M")
+        return SI.Pa("M")
 
     @staticmethod
     def mm():
-        return SI.meter(prefix="m")
+        return SI.m(prefix="m")

@@ -40,6 +40,7 @@ class CoiledMuscle:
         self.muscle_geometry = muscle_base.geometry
         self.muscle_connection_model = muscle_base.connection_model
         self.muscle_self_contact_model = muscle_base.self_contact_model
+        self.unit_collection = muscle_base.unit_collection
         self.n_turns = (
             self.muscle_geometry.turns_per_length_list[0] * self.muscle_geometry.muscle_length
         )
@@ -140,8 +141,8 @@ class CoiledMuscle:
                 fiber_length,
                 fiber_radius,
                 self.muscle_properties.density,
-                youngs_modulus=self.muscle_properties.youngs_modulus,
-                shear_modulus=self.muscle_properties.shear_modulus,
+                youngs_modulus=self.muscle_properties.youngs_modulus/self.muscle_sim_settings.E_scale,
+                shear_modulus=self.muscle_properties.shear_modulus/self.muscle_sim_settings.E_scale,
                 position=fiber_position_collection,
                 directors=fiber_director_collection,
             )
@@ -251,15 +252,15 @@ class CoiledMuscle:
                 defaultdict(list)
             )  # list which collected data will be append
             analysis_dict_list.append(
-                AnalysisDict()
+                AnalysisDict(self.unit_collection)
             )  # list which collected data will be append
             
             # set the diagnostics for rod and collect data
             simulation.collect_diagnostics(self.muscle_rods[rod_id]).using(
                 MuscleRodCallBack,
                 step_skip=step_skip,
-                analysis_dict= rendering_dict_list[len(post_processing_dict_list) - 1],
-                rendering_dict= rendering_dict_list[len(post_processing_dict_list) - 1],
+                analysis_dict= analysis_dict_list[len(analysis_dict_list) - 1],
+                rendering_dict= rendering_dict_list[len(rendering_dict_list) - 1],
             )
 
     def add_forcing_to_muscle(self, simulation, *args, **kwargs):

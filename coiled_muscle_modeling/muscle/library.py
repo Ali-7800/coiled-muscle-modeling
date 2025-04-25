@@ -20,8 +20,8 @@ class SamuelMonocoil(HierarchicalMuscleBase):
 
         actuation_power = 0.85
         sim_settings = HierarchicalMuscleBase.SimSettings(
+            unit_collection,
             n_elem_per_coil= 12,
-            nu= 3e-3,
             actuation_start_temperature= Measured(25,MiscUnits.celsius()),  # °C
             actuation_end_temperature= Measured(150,MiscUnits.celsius()),  # °C
             actuation_coefficient= 0.061
@@ -30,14 +30,18 @@ class SamuelMonocoil(HierarchicalMuscleBase):
             actuation_power= actuation_power,
             E_scale= 1e6,
         ) 
+        damping = HierarchicalMuscleBase.Damping(
+            nu=3e-3
+        )
 
         # data from Kinetic Research Group
         coils_per_length = Measured(0.55,1/MuscleUnits.mm())  # illustrator method #10e3 / 16
         fiber_diameter = fiber_radius_modifier*Measured(0.8,MuscleUnits.mm())  # 0.8e-3 #0.95 active 1.05 passive
         external_coil_diameter = Measured(2.43,MuscleUnits.mm())  # illustrator method
         coil_radius =  coil_radius_modifier*(external_coil_diameter - fiber_diameter) / 2  #1.05 active 0.95 passive
+        muscle_length.match_unit_to(unit_collection)
         def coil_profile(s):
-            return HierarchicalMuscleBase.Geometry.box_profile(box_to_total_length_ratio=0.95, val=coil_radius, s=s / muscle_length,unit_collection)
+            return HierarchicalMuscleBase.Geometry.box_profile(box_to_total_length_ratio=0.95, val=coil_radius, s=s /muscle_length.value ,unit_collection=unit_collection)
 
         initial_link_per_fiber_length = Measured(0.366,1/MuscleUnits.mm())  # turns/meter = 366
         geometry = HierarchicalMuscleBase.Geometry(
@@ -54,19 +58,25 @@ class SamuelMonocoil(HierarchicalMuscleBase):
             CCW_list = [False],
             n_ply_per_coil_level= [1],
         )
-        properties = HierarchicalMuscleBase.MaterialProperties()
-        connection = HierarchicalMuscleBase.NoInteractionModel() #only one fiber so no connection needed
-        contact = HierarchicalMuscleBase.NoInteractionModel()
+        properties = HierarchicalMuscleBase.MaterialProperties(unit_collection)
+        connection_model = HierarchicalMuscleBase.NoInteractionModel() #only one fiber so no connection needed
+        self_contact_model = HierarchicalMuscleBase.NoInteractionModel()
         HierarchicalMuscleBase.__init__(
         self,
-        sim_settings,
-        geometry,
-        properties,
-        connection,
-        contact,
+        sim_settings=sim_settings,
+        geometry=geometry,
+        properties=properties,
+        damping=damping,
+        connection_model=connection_model,
+        self_contact_model=self_contact_model,
+        unit_collection=unit_collection,
         )
         self.name = "Samuel_monocoil"
 
+        self.passive_strain_experimental = np.linspace(0, 0.20, 20)  # strain in mm/mm
+        self.passive_force_experimental = np.linspace(0, 5, 20)  # force in N
+        self.active_strain_experimental = np.linspace(-0.24, 0.3, 10)  # strain in mm/mm
+        self.active_force_experimental = np.linspace(0, 2.2, 20)  # force in N
         self.post_passive_strain = (
             1.1995 / 10.2
         )  # this is the strain after the muscle is loaded passively
@@ -76,7 +86,7 @@ class SamuelMonocoil(HierarchicalMuscleBase):
         return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/Monocoil/Passive/list.dat")
     
     @staticmethod
-    def experimental_active_list()
+    def experimental_active_list():
         return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/Monocoil/Active/list.dat")
 
     @staticmethod 
@@ -87,11 +97,14 @@ class SamuelMonocoil(HierarchicalMuscleBase):
 
 
 class SamuelPaperMonocoil(HierarchicalMuscleBase):
-    def __init__(self,coil_radius_modifier,fiber_radius_modifier,muscle_length) -> None:
+    def __init__(self,
+                coil_radius_modifier,
+                fiber_radius_modifier,
+                muscle_length,
+                unit_collection) -> None:
         actuation_power = 0.85  # experimental_actuation_slope/actuation_slope_value_at_1
-        sim_settings = self.SimSettings(
+        sim_settings = HierarchicalMuscleBase.SimSettings(
             n_elem_per_coil = 12,
-            nu = 3e-3,
             actuation_start_temperature = 25,  # °C
             actuation_end_temperature =  150,  # °C
             actuation_coefficient =  0.043* ((38.89 - 25) ** (1 - actuation_power))/ 100,  # 0.025,0.064*  # result from tuning to no_strain_actuation_force (0.21/8)/95
@@ -102,16 +115,19 @@ class SamuelPaperMonocoil(HierarchicalMuscleBase):
             velocity_noise_scale = 0.0,
         )
 
+        
+
         # data from Kinetic Research Group
         coils_per_length = 550  # illustrator method #10e3 / 16
         self.fiber_diameter = fiber_radius_modifier*0.8e-3  # 0.8e-3 #0.95 active 1.05 passive
         external_coil_diameter = 2.43e-3  # illustrator method
         self.coil_radius =  coil_radius_modifier*(external_coil_diameter -self.fiber_diameter) / 2  #1.05 active 0.95 passive
         def coil_profile(s):
-            self.Geometry.box_profile(box_to_total_length_ratio=0.95, val=self.coil_radius, s=s / muscle_length)
+            HierarchicalMuscleBase.Geometry.box_profile(box_to_total_length_ratio=0.95, val=self.coil_radius, s=s / muscle_length,unit_collection=unit_collection)
 
         initial_link_per_fiber_length = 366  # turns/meter #366
-        geometry = self.Geometry(
+        geometry = HierarchicalMuscleBase.Geometry(
+            unit_collection,
             fiber_radius =  self.fiber_diameter / 2,  # m
             radial_profile_list = [coil_profile],  # m
             start_position = np.array([0.0, 0.0, 0.0]),
@@ -127,19 +143,23 @@ class SamuelPaperMonocoil(HierarchicalMuscleBase):
         properties = HierarchicalMuscleBase.MaterialProperties()
         connection = HierarchicalMuscleBase.NoInteractionModel()
         contact = HierarchicalMuscleBase.NoInteractionModel()
+        damping = HierarchicalMuscleBase.Damping(
+            nu = 3e-3,
+        )
         HierarchicalMuscleBase.__init__(
         self,
         sim_settings,
         geometry,
         properties,
+        damping,
         connection,
         contact,
         )
         
         self.name = "Samuel_monocoil_paper"
-        self.passive_strain_experimental = np.linspace(0, 0.20, 20)  # strain in %
+        self.passive_strain_experimental = np.linspace(0, 0.20, 20)  # strain in mm/mm
         self.passive_force_experimental = np.linspace(0, 5, 20)  # force in N
-        self.active_strain_experimental = np.linspace(-0.24, 0.3, 10)  # strain in %
+        self.active_strain_experimental = np.linspace(-0.24, 0.3, 10)  # strain in mm/mm
         self.active_force_experimental = np.linspace(0, 2.2, 20)  # force in N
         self.post_passive_strain = (
             1.1995 / 10.2
@@ -151,7 +171,7 @@ class SamuelPaperMonocoil(HierarchicalMuscleBase):
         return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/PaperMonocoil/Passive/list.dat")
     
     @staticmethod
-    def experimental_active_list()
+    def experimental_active_list():
         return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/PaperMonocoil/Active/list.dat")
 
     @staticmethod 
@@ -231,7 +251,7 @@ class SamuelSupercoil(HierarchicalMuscleBase):
                 contact_block=ContactBlock(k_repulsive=1e1),
                 friction_block=ViscousDampingWithSlidingFriction(friction_coefficient=0.5,velocity_damping_coefficient=1e5),
                 torque_block=Surface2SurfaceOrientationPreservingTorque(),
-            )
+            ),
             n_neighbors=1,
         )
         contact = HierarchicalMuscleBase.NoInteractionModel()
@@ -254,7 +274,7 @@ class SamuelSupercoil(HierarchicalMuscleBase):
         return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/Supercoil/Passive/list.dat")
     
     @staticmethod
-    def experimental_active_list()
+    def experimental_active_list():
         return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/Supercoil/Active/list.dat")
 
     @staticmethod 
@@ -335,7 +355,7 @@ class SamuelPaperSupercoil(HierarchicalMuscleBase):
                 contact_block=ContactBlock(k_repulsive=1e1),
                 friction_block=ViscousDampingWithSlidingFriction(friction_coefficient=0.5,velocity_damping_coefficient=1e5),
                 torque_block=Surface2SurfaceOrientationPreservingTorque(),
-            )
+            ),
             n_neighbors=1,
         )
         contact = HierarchicalMuscleBase.NoInteractionModel()
@@ -355,7 +375,7 @@ class SamuelPaperSupercoil(HierarchicalMuscleBase):
         return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/PaperSupercoil/Passive/list.dat")
     
     @staticmethod
-    def experimental_active_list()
+    def experimental_active_list():
         return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/PaperSupercoil/Active/list.dat")
 
     @staticmethod 
