@@ -25,6 +25,8 @@ class ArtficialMuscleActuation(NoForces):
         start_temperature,
         end_temperature,
         thermal_expansion_coefficient,
+        *args,
+        **kwargs,
     ):
         """
 
@@ -108,8 +110,8 @@ class ArtficialMuscleActuation(NoForces):
             time,
             self.actuation_time,
             self.start_time,
-            self.actuation_coefficient,
             self.actuation_power,
+            self.actuation_coefficient,
             system.inv_mass_second_moment_of_inertia,
             self.start_temperature,
             self.end_temperature,
@@ -151,9 +153,8 @@ def apply_internal_forces_and_torques(
     """
 
     change_in_temperature = min(1.0, max(time - start_time, 0) / actuation_time) * (end_temperature - start_temperature)
-    phi = (1+ (actuation_coefficient)*(change_in_temperature) ** actuation_power) #fitting parameter phi
-    current_temperature = start_temperature + change_in_temperature
-    radius = ((thermal_expansion_coefficient * (current_temperature - start_temperature)) + 1) * start_radius #linear thermal expansion
+    phi = (1+ actuation_coefficient*((change_in_temperature) ** actuation_power)) #fitting parameter phi
+    radius = ((thermal_expansion_coefficient * change_in_temperature) + 1) * start_radius #linear thermal expansion
     beta = radius / start_radius #change in fiber radius modulus
     gamma = 1 / (phi * beta ** 4) #change in Young's modulus
     rest_kappa[:] = phi * start_kappa[:] #update rest_kappa to induce interal torques from actuation

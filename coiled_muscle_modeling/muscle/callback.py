@@ -47,7 +47,6 @@ class MuscleRodCallBack(CallBackBaseClass):
             self.rendering_dict["com"].append(system.compute_position_center_of_mass())
 
 
-
             #for analysis
             self.analysis_dict["time"].append(time)
             self.analysis_dict["position"].append(system.position_collection.copy())
@@ -57,5 +56,31 @@ class MuscleRodCallBack(CallBackBaseClass):
             self.analysis_dict["internal_force"].append(system.internal_forces.copy())
             self.analysis_dict["external_force"].append(system.external_forces.copy())
 
+            return
+
+
+
+class RodCallBack(CallBackBaseClass):
+    """ 
+    Callback class for muscle rods
+    """
+    def __init__(
+        self,
+        step_skip: int,
+        rendering_dict: dict):
+        CallBackBaseClass.__init__(self)
+        self.every = step_skip
+        self.rendering_dict = rendering_dict
+
+    def make_callback(self, system, time, current_step: int):
+        if current_step % self.every == 0:
+
+            #for rendering
+            self.rendering_dict["time"].append(time)
+            self.rendering_dict["step"].append(current_step)
+            self.rendering_dict["position"].append(system.position_collection.copy())
+            self.rendering_dict["radius"].append(system.radius.copy())
+            self.rendering_dict["directors"].append(system.director_collection.copy())
+            self.rendering_dict["com"].append(system.compute_position_center_of_mass())
             return
 

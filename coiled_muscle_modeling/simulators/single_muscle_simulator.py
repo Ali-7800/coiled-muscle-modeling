@@ -188,15 +188,13 @@ def muscle_stretching_actuation_simulator(
     if sim_settings.actuation_settings.actuate:
         muscle.actuate(
             muscle_sim,
-            # ArtficialMuscleActuation,
             ArtficialMuscleActuation,
-            contraction_time=sim_settings.actuation_settings.actuation_duration,
-            start_time=sim_settings.actuation_settings.start_time,
-            kappa_change=input_muscle_base.sim_settings.actuation_kappa_change,
-            slope_adjuster=input_muscle_base.sim_settings.actuation_slope_adjuster,
-            room_temperature=input_muscle_base.sim_settings.actuation_start_temperature,
+            actuation_time=sim_settings.actuation_settings.actuation_duration,
+            start_time=sim_settings.actuation_settings.actuation_start_time,
+            actuation_coefficient=input_muscle_base.sim_settings.actuation_coefficient,
+            actuation_power=input_muscle_base.sim_settings.actuation_power,
+            start_temperature=input_muscle_base.sim_settings.actuation_start_temperature,
             end_temperature=input_muscle_base.sim_settings.actuation_end_temperature,
-            youngs_modulus_coefficients=input_muscle_base.properties.youngs_modulus_coefficients,
             thermal_expansion_coefficient=input_muscle_base.properties.thermal_expansion_coefficient,
         )
 

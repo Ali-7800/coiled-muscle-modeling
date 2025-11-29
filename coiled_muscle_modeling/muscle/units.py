@@ -9,7 +9,7 @@ class MuscleUnits(Unit.Collection):
         return Unit(symbol = Unit.Symbol(["m"],["m"]),
                     dimension = Unit.Dimension(["length"],["length"]),
                     prefix= Unit.Prefix("c"),
-                    alternate_symbol = Unit.Symbol(["%"]),
+                    alternate_symbol = Unit.Symbol(["\%"]),
                     alternate_prefix = Unit.Prefix(""),)
     @staticmethod
     def strain_units():

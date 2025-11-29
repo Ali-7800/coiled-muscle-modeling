@@ -112,8 +112,9 @@ class HierarchicalMuscleBase:
                 length_per_turn = 1/turns_per_length
                 length_per_turn.match_unit_to(unit_collection)
                 self.turns_per_length_list[i] = 1/length_per_turn.value
-            initial_link_per_fiber_length.match_unit_to(unit_collection)
-            self.initial_link_per_fiber_length = initial_link_per_fiber_length.value
+            length_per_link = 1/initial_link_per_fiber_length
+            length_per_link.match_unit_to(unit_collection)
+            self.initial_link_per_fiber_length = 1/length_per_link.value
             self.CCW_list = CCW_list
             for ccw in CCW_list:
                 Check.object_class(
@@ -131,6 +132,7 @@ class HierarchicalMuscleBase:
 
             self.n_rods = self.compute_number_of_rods()
             self.cross_sectional_area = self.compute_cross_sectional_area()
+            self.second_moment_of_inertia = self.compute_second_moment_of_inertia()
 
         def compute_number_of_rods(self):
             n_rods = 1
@@ -140,6 +142,10 @@ class HierarchicalMuscleBase:
         
         def compute_cross_sectional_area(self):
             return self.n_rods*np.pi*(self.measured_fiber_radius**2)
+        
+        def compute_second_moment_of_inertia(self):
+            A0 = np.pi * (self.measured_fiber_radius**2)
+            return A0**2 / (4.0 * np.pi)
         
         @staticmethod
         @njit(cache=True)

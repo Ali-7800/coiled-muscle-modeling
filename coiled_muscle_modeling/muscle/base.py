@@ -227,7 +227,7 @@ class CoiledMuscle:
 
             # fix muscle shape
             self.muscle_rods[rod_id].rest_kappa[:] = self.muscle_rods[rod_id].kappa[:]
-            self.muscle_rods[rod_id].rest_kappa[:] = self.muscle_rods[rod_id].kappa[:]
+            self.muscle_rods[rod_id].rest_sigma[:] = self.muscle_rods[rod_id].sigma[:]
             # self.muscle_rods[rod_id].shear_matrix[2,2,:] *= 7e1
 
     def muscle_callback(self, simulation, analysis_dict_list,rendering_dict_list, step_skip):
@@ -317,24 +317,24 @@ class CoiledMuscle:
                 **kwargs,
             )
 
-    def connect_to_rod(
+    def connect_to(
         self,
         simulation,
-        rod,
+        system,
         joint,
         first_connect_idx,
         second_connect_idx,
         *args,
         **kwargs,
     ):
-        """Adds connection between muscle rods and external rod in simulation.
+        """Adds connection between muscle rods and external system in simulation.
 
 
         Parameters
         ----------
         simulation :
             Elastica Simulation
-        rod:
+        system:
             rod-like object
         first_connect_idx:
             first connection idx
@@ -352,10 +352,46 @@ class CoiledMuscle:
         for rod_id in self.rod_ids:
             simulation.connect(
                 first_rod=self.muscle_rods[rod_id],
-                second_rod=rod,
+                second_rod=system,
                 first_connect_idx=first_connect_idx,
                 second_connect_idx=second_connect_idx,
             ).using(joint, *args, **kwargs)
+    
+    def detect_contact_with(
+        self,
+        simulation,
+        system,
+        contact_class,
+        *args,
+        **kwargs,
+    ):
+        """Adds connection between muscle rods and external system in simulation.
+
+
+        Parameters
+        ----------
+        simulation :
+            Elastica Simulation
+        system:
+            rod-like object
+        first_connect_idx:
+            first connection idx
+        second_connect_idx:
+            second connection idx
+        args:
+            connection arguments
+        kwargs:
+            connection keyword arguments
+
+        Returns
+        -------
+
+        """
+        for rod_id in self.rod_ids:
+            simulation.detect_contact_between(
+                first_system=self.muscle_rods[rod_id],
+                second_second=system,
+            ).using(contact_class, *args, **kwargs)
 
     def constrain_muscle(self, simulation, *args, **kwargs):
         """Adds constraint to muscle rods in simulation.

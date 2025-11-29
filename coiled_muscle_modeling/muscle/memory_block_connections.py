@@ -24,7 +24,7 @@ class MemoryBlockConnections(Connections):
         self._feature_group_finalize.append(self._finalize_connections)
 
     # TODO: first and second connect idx can be a list and take multiple idx?
-    def connect(self, first_rod, second_rod, first_connect_idx=0, second_connect_idx=0):
+    def connect(self, first_rod, second_rod, first_connect_idx, second_connect_idx):
         """
         This method connects two rod-like objects using the selected joint class.
         You need to input the two rod-like objects that are to be connected as well
@@ -35,9 +35,9 @@ class MemoryBlockConnections(Connections):
             Rod-like object
         second_rod : object
             Rod-like object
-        first_connect_idx : int
+        first_connect_idx : int or list of ints
             Index of first rod for joint.
-        second_connect_idx : int
+        second_connect_idx : int or list of ints
             Index of second rod for joint.
         Returns
         -------

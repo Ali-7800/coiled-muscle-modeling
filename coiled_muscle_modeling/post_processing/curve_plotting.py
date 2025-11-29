@@ -32,6 +32,8 @@ class MuscleCurve(Measured.Curve):
             elif (label == "Stress") and (target_label == "Force"):
                 #multiply data by muscle cross sectional area
                 data.scale(self.cross_sectional_area)
+            self.x_label,self.y_label,self.classification = self.classify_curve(self.x.unit,self.y.unit)
+
         
         @staticmethod
         def classify_curve(x_axis_unit,y_axis_unit):
@@ -61,7 +63,7 @@ class MuscleFigure(MatplotlibFigure):
         self.x_label,self.y_label,self.classification = MuscleCurve.classify_curve(x_unit,y_unit)
         super().__init__(x_unit, y_unit, z_unit=None, title = self.classification)
 
-    def plotCurve(self,curve:MuscleCurve):
+    def plotCurve(self,curve:MuscleCurve,**kwargs):
         Check.object_class(curve,MuscleCurve,"Curve")
         Check.condition((curve.classification == self.classification)>0,ValueError,"Curve classification is different than Figure's classification")
         #class conversion
@@ -73,4 +75,5 @@ class MuscleFigure(MatplotlibFigure):
         self._plotCurve(curve,
                         curve_label = "{0} ({1})".format(curve.name,curve.type),
                         x_label = self.x_label,
-                        y_label = self.y_label)
+                        y_label = self.y_label,
+                        **kwargs)

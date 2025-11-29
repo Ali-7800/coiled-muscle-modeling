@@ -23,17 +23,22 @@ class DistanceBlock:
 
     def compute_distance(self,rod_one,rod_two,index_one,index_two):
         # Compute element positions
-        distance, normalized_distance_vector = self.compute_center_to_center_distance(
+        distance, normalized_distance_vector,idx_separate,penetration_strain = self.compute_center_to_center_distance(
         rod_one.position_collection,
         rod_two.position_collection,
+        rod_one.radius,
+        rod_two.radius,
         index_one,
         index_two)
-        return distance,normalized_distance_vector
+        return distance,normalized_distance_vector,idx_separate,penetration_strain
         
     @staticmethod
+    @njit(cache=True)
     def compute_center_to_center_distance(
         rod_one_position_collection,
         rod_two_position_collection,
+        rod_one_radius,
+        rod_two_radius,
         index_one,
         index_two):
 
@@ -46,14 +51,74 @@ class DistanceBlock:
             + rod_two_position_collection[:, index_two + 1]
         )
         distance_vector = rod_two_element_position - rod_one_element_position
-        np.round_(distance_vector, 12, distance_vector)
         distance = _batch_norm(distance_vector)
         normalized_distance_vector = np.zeros((distance_vector.shape))
         idx_nonzero_distance = np.where(distance >= 1e-12)[0]
         normalized_distance_vector[..., idx_nonzero_distance] = (
             distance_vector[..., idx_nonzero_distance] / distance[idx_nonzero_distance]
         )
-        return distance,normalized_distance_vector
+        idx_separate = np.where(distance > 0)[0]
+        penetration_strain = distance - (rod_one_radius[index_one]+rod_two_radius[index_two])
+        np.round_(penetration_strain, 12, penetration_strain)
+        return distance,normalized_distance_vector,idx_separate,penetration_strain
+    
+class PenetrationDistanceBlock(DistanceBlock):
+    """
+    This base class applies computes element center to center distance. Penetration strain computation is slightly modified for cylinderical elements.
+    """
+    def __init__(self,**kwargs) -> None:
+        pass
+
+    def compute_distance(self,rod_one,rod_two,index_one,index_two):
+        # Compute element positions
+        distance, normalized_distance_vector,idx_separate,penetration_strain = self.compute_center_to_center_distance(
+        rod_one.position_collection,
+        rod_two.position_collection,
+        rod_one.radius,
+        rod_two.radius,
+        rod_one.tangents,
+        rod_two.tangents,
+        rod_one.lengths,
+        rod_two.lengths,
+        index_one,
+        index_two)
+        return distance,normalized_distance_vector,idx_separate,penetration_strain
+        
+    @staticmethod
+    @njit(cache=True)
+    def compute_center_to_center_distance(
+        rod_one_position_collection,
+        rod_two_position_collection,
+        rod_one_radius,
+        rod_two_radius,
+        rod_one_tangents,
+        rod_two_tangents,
+        rod_one_lengths,
+        rod_two_lengths,
+        index_one,
+        index_two):
+
+        rod_one_element_position = 0.5 * (
+            rod_one_position_collection[:, index_one]
+            + rod_one_position_collection[:, index_one + 1]
+        )
+        rod_two_element_position = 0.5 * (
+            rod_two_position_collection[:, index_two]
+            + rod_two_position_collection[:, index_two + 1]
+        )
+        distance_vector = rod_two_element_position - rod_one_element_position
+        distance = _batch_norm(distance_vector)
+        normalized_distance_vector = np.zeros((distance_vector.shape))
+        idx_nonzero_distance = np.where(distance >= 1e-12)[0]
+        normalized_distance_vector[..., idx_nonzero_distance] = (
+            distance_vector[..., idx_nonzero_distance] / distance[idx_nonzero_distance]
+        )
+        idx_separate = np.where(distance > 0)[0]
+        first_element_depth = _batch_norm((0.5*rod_one_lengths[index_one]-rod_one_radius[index_one])*(_batch_dot(normalized_distance_vector,rod_one_tangents[:, index_one]))*rod_one_tangents[:, index_one] + rod_one_radius[index_one]*normalized_distance_vector)
+        second_element_depth = _batch_norm((0.5*rod_two_lengths[index_two]-rod_two_radius[index_two])*(_batch_dot(-normalized_distance_vector,rod_two_tangents[:, index_two]))*rod_two_tangents[:, index_two] - rod_two_radius[index_two]*normalized_distance_vector)
+        penetration_strain = distance - (first_element_depth+second_element_depth)
+        np.round_(penetration_strain, 12, penetration_strain)
+        return distance,normalized_distance_vector,idx_separate,penetration_strain
 
 class Surface2SurfaceDistanceBlock(DistanceBlock):
     """
@@ -61,26 +126,33 @@ class Surface2SurfaceDistanceBlock(DistanceBlock):
     """
     def __init__(self,rod_one,rod_two) -> None:
         super().__init__()
-        self.offset_btw_rods,self.rod_one_direction_vec_in_material_frame,self.rod_two_direction_vec_in_material_frame = self.get_connection_vector(rod_one,rod_two)
+
+        self.offset_btw_rods,self.rod_one_direction_vec_in_material_frame,self.rod_two_direction_vec_in_material_frame = [],[],[]
+        for current_rod_one,current_rod_two in zip(rod_one,rod_two):
+            rod_one_direction_vec_in_material_frame,rod_two_direction_vec_in_material_frame,offset_btw_rods = self.get_connection_vector(current_rod_one,current_rod_two)
+            self.offset_btw_rods.append(offset_btw_rods)
+            self.rod_one_direction_vec_in_material_frame.append(rod_one_direction_vec_in_material_frame)
+            self.rod_two_direction_vec_in_material_frame.append(rod_two_direction_vec_in_material_frame)
+        self.offset_btw_rods,self.rod_one_direction_vec_in_material_frame,self.rod_two_direction_vec_in_material_frame = np.hstack(self.offset_btw_rods),np.hstack(self.rod_one_direction_vec_in_material_frame),np.hstack(self.rod_two_direction_vec_in_material_frame)
 
     def compute_distance(self,rod_one,rod_two,index_one,index_two):
         # Compute element positions
-        distance,normalized_distance_vector = self.compute_surface_to_surface_distance(
-        self.rest_offset_btw_rods,
-        index_one,
-        index_two,
-        rod_one.position_collection,
-        rod_two.position_collection,
-        self.rod_one_direction_vec_in_material_frame,
-        self.rod_two_direction_vec_in_material_frame,
-        rod_one.director_collection,
-        rod_two.director_collection,
-        rod_one.dilatation,
-        rod_two.dilatation,
-        rod_one.radius,
-        rod_two.radius,
-        )
-        return distance,normalized_distance_vector
+        distance,normalized_distance_vector,idx_separate,penetration_strain,self.rod_one_rd2,self.rod_two_rd2 = self.compute_surface_to_surface_distance(
+            self.offset_btw_rods,
+            index_one,
+            index_two,
+            rod_one.position_collection,
+            rod_two.position_collection,
+            self.rod_one_direction_vec_in_material_frame,
+            self.rod_two_direction_vec_in_material_frame,
+            rod_one.director_collection,
+            rod_two.director_collection,
+            rod_one.dilatation,
+            rod_two.dilatation,
+            rod_one.radius,
+            rod_two.radius,
+            )
+        return distance,normalized_distance_vector,idx_separate,penetration_strain
 
     @staticmethod
     def get_connection_vector(rod_one,rod_two):
@@ -113,8 +185,12 @@ class Surface2SurfaceDistanceBlock(DistanceBlock):
         offset_btw_rods = distance_vector_rod_one_to_rod_two_norm - (
             rod_one.radius + rod_two.radius
         )
-        return offset_btw_rods,rod_one_direction_vec_in_material_frame,rod_two_direction_vec_in_material_frame
-    
+
+        return (
+            rod_one_direction_vec_in_material_frame,
+            rod_two_direction_vec_in_material_frame,
+            offset_btw_rods,
+        )    
     @staticmethod
     @njit(cache=True)
     def compute_surface_to_surface_distance(
@@ -180,7 +256,16 @@ class Surface2SurfaceDistanceBlock(DistanceBlock):
         normalized_distance_vector[..., idx_nonzero_distance] = (
             distance_vector[..., idx_nonzero_distance] / distance[idx_nonzero_distance]
         )
-        return distance,normalized_distance_vector
+        idx_separate = np.where(distance > 0)[0] 
+        center_distance_vector = rod_two_element_position - rod_one_element_position
+        center_distance = _batch_norm(center_distance_vector)
+        penetration_strain = center_distance - (
+            rod_one_radius[index_one]
+            + offset_rod_one
+            + rod_two_radius[index_two]
+            + offset_rod_two
+        )
+        return distance,normalized_distance_vector,idx_separate,penetration_strain,rod_one_rd2,rod_two_rd2
 
 """
 Adhesion Blocks
@@ -208,6 +293,7 @@ class LinearAdhesion(AdhesionBlock):
     def compute_adhesion(self,distance,normalized_distance_vector):
         return self.linear_force_curve(distance,normalized_distance_vector,self.k)
     
+    @staticmethod
     @njit(cache=True)
     def linear_force_curve(distance,normalized_distance_vector,k):
         spring_force = (
@@ -239,6 +325,7 @@ class TractionSeparationAdhesion(AdhesionBlock):
             * normalized_distance_vector
             * (distance <= separation_distance)
         )
+        # print(separation_distance,np.mean(distance),np.mean(distance) >= separation_distance)
         spring_force += (
             k
             * (separation_distance)
@@ -260,13 +347,15 @@ class ContactBlock:
     def __init__(self,k_repulsive) -> None:
         self.k_repulsive = k_repulsive
 
-    def compute_contact(self,rod_one,rod_two,index_one,index_two):
-        distance,normalized_distance_vector = DistanceBlock.compute_center_to_center_distance(
+    def compute_contact(self,rod_one,rod_two,index_one,index_two,penetration_strain):
+        distance,normalized_distance_vector,_,_ = DistanceBlock.compute_center_to_center_distance(
             rod_one.position_collection,
             rod_two.position_collection,
+            rod_one.radius,
+            rod_two.radius,
             index_one,
-            index_two)
-        penetration_strain = distance - (rod_one.radius[index_one]+ rod_two.radius[index_two])
+            index_two,
+        )
         contact_force,idx_penetrate = self.hertzian_contact(self.k_repulsive,penetration_strain,normalized_distance_vector)
         return contact_force,idx_penetrate
     
@@ -278,6 +367,90 @@ class ContactBlock:
         k_contact_temp = -k_repulsive * np.abs(penetration_strain) ** (1.5)
         k_contact[idx_penetrate] += k_contact_temp[idx_penetrate]
         contact_force = k_contact * normalized_distance_vector
+        return contact_force,idx_penetrate
+
+class OffsetHertzianBlock:
+    """
+    Base class for computing contact for interaction classes, this base class applies hertzian contact
+    """
+    def __init__(self,k_repulsive,separation_distance) -> None:
+        self.k_repulsive = k_repulsive
+        self.separation_distance = separation_distance
+
+    def compute_contact(self,rod_one,rod_two,index_one,index_two,penetration_strain):
+        distance,normalized_distance_vector,_,_ = DistanceBlock.compute_center_to_center_distance(
+            rod_one.position_collection,
+            rod_two.position_collection,
+            rod_one.radius,
+            rod_two.radius,
+            index_one,
+            index_two,
+        )
+        contact_force,idx_penetrate = self.offset_hertzian_contact(self.k_repulsive,self.separation_distance,distance,normalized_distance_vector)
+        return contact_force,idx_penetrate
+    
+    @staticmethod
+    @njit(cache=True)
+    def offset_hertzian_contact(k_repulsive,separation_distance,distance,normalized_distance_vector):
+        idx_penetrate = np.where(distance <= separation_distance)[0]
+        k_contact = np.zeros(distance.shape[0])
+        k_contact_temp = -k_repulsive * np.abs(distance-separation_distance) ** (1.5)
+        k_contact[idx_penetrate] += k_contact_temp[idx_penetrate]
+        contact_force = k_contact * normalized_distance_vector
+        return contact_force,idx_penetrate
+    
+class ExponentialContactBlock:
+    """
+    Base class for computing contact for interaction classes, this base class applies hertzian contact
+    """
+    def __init__(self,k_repulsive,separation_distance,decay_factor) -> None:
+        self.separation_distance,self.decay_factor = separation_distance,decay_factor
+        self.k_repulsive = k_repulsive
+
+    def compute_contact(self,rod_one,rod_two,index_one,index_two,penetration_strain):
+        distance,normalized_distance_vector,_,_ = DistanceBlock.compute_center_to_center_distance(
+            rod_one.position_collection,
+            rod_two.position_collection,
+            rod_one.radius,
+            rod_two.radius,
+            index_one,
+            index_two,
+        )
+        contact_force,idx_penetrate = self.exponential_contact(self.k_repulsive,self.separation_distance,self.decay_factor,penetration_strain,distance,normalized_distance_vector)
+        return contact_force,idx_penetrate
+    
+    @staticmethod
+    @njit(cache=True)
+    def exponential_contact(k_repulsive,separation_distance,decay_factor,penetration_strain,distance,normalized_distance_vector):
+        idx_penetrate = np.where(penetration_strain <= 0)[0]
+        # k_contact = np.zeros(penetration_strain.shape[0])
+        # k_contact_temp = -force_limit*(1- np.exp(-k_repulsive *np.abs(penetration_strain)))
+        # # k_contact[idx_penetrate] += k_contact_temp[idx_penetrate]
+        # k_contact += k_contact_temp
+        # contact_force = k_contact * normalized_distance_vector
+
+        # contact_force = (
+        #     -k_repulsive
+        #     * np.exp(-(distance-separation_distance) / decay_factor)
+        #     * normalized_distance_vector
+        #     #* (distance > separation_distance)
+        # )
+        # contact_force = (
+        #     -(np.log((distance/separation_distance)))**2
+        #     * normalized_distance_vector
+        #     * (distance < separation_distance)
+        # )
+        # contact_force = (
+        #     -k_repulsive
+        #     * (1/(1+((distance-separation_distance)/decay_factor)))
+        #     * normalized_distance_vector
+        # )
+        contact_force = (
+            -k_repulsive
+            * ((distance-separation_distance)/decay_factor)**2
+            * normalized_distance_vector
+            * (distance < separation_distance)
+        )
         return contact_force,idx_penetrate
 
 
@@ -292,7 +465,7 @@ class FrictionBlock:
     def __init__(self) -> None:
         pass
     
-    def compute_friction(self,rod_one,rod_two,index_one,index_two,contact_force):
+    def compute_friction(self,rod_one,rod_two,index_one,index_two,contact_force,normalized_distance_vector):
         return np.zeros_like(contact_force)
 
 class ViscousDampingWithSlidingFriction(FrictionBlock):
@@ -376,7 +549,7 @@ class TorqueBlock:
     def __init__(self) -> None:
         pass
     
-    def compute_torque(self,spring_force,rod_one,rod_two,index_one,index_two):
+    def compute_torque(self,distance_block,spring_force,rod_one,rod_two,index_one,index_two):
         return np.zeros_like(spring_force),np.zeros_like(spring_force)
 
 class Surface2SurfaceOrientationPreservingTorque:

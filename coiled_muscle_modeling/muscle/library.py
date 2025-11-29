@@ -9,6 +9,7 @@ from coiled_muscle_modeling.muscle.units import MuscleUnits
 from coiled_muscle_modeling.post_processing.curve_plotting import MuscleCurve
 from coiled_muscle_modeling.muscle.connection_models import MultiFixedElementParallelConnectionModel
 from coiled_muscle_modeling.muscle.interaction_blocks import *
+library_path = os.path.dirname(os.path.realpath(__file__))
 
 class SamuelMonocoil(HierarchicalMuscleBase):
     def __init__(self,
@@ -35,13 +36,15 @@ class SamuelMonocoil(HierarchicalMuscleBase):
         )
 
         # data from Kinetic Research Group
-        coils_per_length = Measured(0.55,1/MuscleUnits.mm())  # illustrator method #10e3 / 16
+        # coils_per_length = Measured(0.55,1/MuscleUnits.mm())  # illustrator method #10e3 / 16
+        coils_per_length = Measured(1,1/MuscleUnits.mm())  # illustrator method #10e3 / 16
         fiber_diameter = fiber_radius_modifier*Measured(0.8,MuscleUnits.mm())  # 0.8e-3 #0.95 active 1.05 passive
         external_coil_diameter = Measured(2.43,MuscleUnits.mm())  # illustrator method
         coil_radius =  coil_radius_modifier*(external_coil_diameter - fiber_diameter) / 2  #1.05 active 0.95 passive
         muscle_length.match_unit_to(unit_collection)
         def coil_profile(s):
-            return HierarchicalMuscleBase.Geometry.box_profile(box_to_total_length_ratio=0.95, val=coil_radius, s=s /muscle_length.value ,unit_collection=unit_collection)
+            return HierarchicalMuscleBase.Geometry.constant_profile(coil_radius, s,unit_collection)
+
 
         initial_link_per_fiber_length = Measured(0.366,1/MuscleUnits.mm())  # turns/meter = 366
         geometry = HierarchicalMuscleBase.Geometry(
@@ -104,11 +107,12 @@ class SamuelPaperMonocoil(HierarchicalMuscleBase):
                 unit_collection) -> None:
         actuation_power = 0.85  # experimental_actuation_slope/actuation_slope_value_at_1
         sim_settings = HierarchicalMuscleBase.SimSettings(
+            unit_collection=unit_collection,
             n_elem_per_coil = 12,
-            actuation_start_temperature = 25,  # °C
-            actuation_end_temperature =  150,  # °C
+            actuation_start_temperature= Measured(25,MiscUnits.celsius()),  # °C
+            actuation_end_temperature= Measured(150,MiscUnits.celsius()),  # °C
             actuation_coefficient =  0.043* ((38.89 - 25) ** (1 - actuation_power))/ 100,  # 0.025,0.064*  # result from tuning to no_strain_actuation_force (0.21/8)/95
-            actuation_actuation_power = actuation_power,
+            actuation_power = actuation_power,
             E_scale = 1e6,
             radial_noise_scale = 0.0,
             position_noise_scale = 0.0,
@@ -118,14 +122,15 @@ class SamuelPaperMonocoil(HierarchicalMuscleBase):
         
 
         # data from Kinetic Research Group
-        coils_per_length = 550  # illustrator method #10e3 / 16
-        self.fiber_diameter = fiber_radius_modifier*0.8e-3  # 0.8e-3 #0.95 active 1.05 passive
-        external_coil_diameter = 2.43e-3  # illustrator method
+        coils_per_length = Measured(0.55,1/MuscleUnits.mm())   # illustrator method #10e3 / 16
+        self.fiber_diameter = fiber_radius_modifier*Measured(0.8,MuscleUnits.mm())  # 0.8e-3 #0.95 active 1.05 passive
+        external_coil_diameter = Measured(2.43,MuscleUnits.mm())  # illustrator method
         self.coil_radius =  coil_radius_modifier*(external_coil_diameter -self.fiber_diameter) / 2  #1.05 active 0.95 passive
+        muscle_length.match_unit_to(unit_collection)
         def coil_profile(s):
-            HierarchicalMuscleBase.Geometry.box_profile(box_to_total_length_ratio=0.95, val=self.coil_radius, s=s / muscle_length,unit_collection=unit_collection)
+            return HierarchicalMuscleBase.Geometry.constant_profile(self.coil_radius, s,unit_collection)
 
-        initial_link_per_fiber_length = 366  # turns/meter #366
+        initial_link_per_fiber_length = Measured(0.366,1/MuscleUnits.mm())   # turns/meter #366
         geometry = HierarchicalMuscleBase.Geometry(
             unit_collection,
             fiber_radius =  self.fiber_diameter / 2,  # m
@@ -140,7 +145,10 @@ class SamuelPaperMonocoil(HierarchicalMuscleBase):
             CCW_list = [False],
             n_ply_per_coil_level = [1],
         )
-        properties = HierarchicalMuscleBase.MaterialProperties()
+        properties = HierarchicalMuscleBase.MaterialProperties(
+            unit_collection=unit_collection,
+            youngs_modulus=Measured(2038,SI.Pa("M"))
+        )
         connection = HierarchicalMuscleBase.NoInteractionModel()
         contact = HierarchicalMuscleBase.NoInteractionModel()
         damping = HierarchicalMuscleBase.Damping(
@@ -154,17 +162,24 @@ class SamuelPaperMonocoil(HierarchicalMuscleBase):
         damping,
         connection,
         contact,
+        unit_collection=unit_collection,
         )
         
-        self.name = "Samuel_monocoil_paper"
+        self.name = "SamuelPaperMonocoil"
         self.passive_strain_experimental = np.linspace(0, 0.20, 20)  # strain in mm/mm
-        self.passive_force_experimental = np.linspace(0, 5, 20)  # force in N
+        # self.passive_force_experimental = np.linspace(0, 100, 20)  # force in N
+        self.passive_force_experimental = np.linspace(0,3.5, 20)  # force in N
         self.active_strain_experimental = np.linspace(-0.24, 0.3, 10)  # strain in mm/mm
         self.active_force_experimental = np.linspace(0, 2.2, 20)  # force in N
         self.post_passive_strain = (
             1.1995 / 10.2
         )  # this is the strain after the muscle is loaded passively
 
+
+    @staticmethod 
+    def experimental_passive_curve():
+        return MuscleCurve.load(os.path.join(library_path,"experimental_data/SamuelMuscles/Monocoil/paper_passive.dat"))
+    
 
     @staticmethod 
     def experimental_passive_list():
@@ -268,7 +283,6 @@ class SamuelSupercoil(HierarchicalMuscleBase):
             0.230988 / 12.3
         )  # this is the strain after the muscle is loaded passively
 
-
     @staticmethod 
     def experimental_passive_list():
         return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/Supercoil/Passive/list.dat")
@@ -283,24 +297,26 @@ class SamuelSupercoil(HierarchicalMuscleBase):
     
         
 class SamuelPaperSupercoil(HierarchicalMuscleBase):
-    def __init__(self,muscle_length) -> None:
+    def __init__(self,
+                unit_collection:Unit.Collection,
+                muscle_length:Measured) -> None:
         actuation_power = 2.6 
         sim_settings = HierarchicalMuscleBase.SimSettings(
+            unit_collection=unit_collection,
             n_elem_per_coil = 24,  # at least 24 for stable coil beyond 30 seconds
-            nu = 3e-3,
-            actuation_start_temperature = 21,  # °C
-            actuation_end_temperature = 150,  # °C
+            actuation_start_temperature= Measured(21,MiscUnits.celsius()),  # °C
+            actuation_end_temperature= Measured(150,MiscUnits.celsius()),  # °C
             actuation_coefficient = 0.014* ((53.25 - 21) ** (1 - actuation_power))/ 100,  # 0.025,  # result from tuning to no_strain_actuation_force (0.21/8)/95
-            actuation_actuation_power = actuation_power,
+            actuation_power = actuation_power,
             E_scale = 1e6,
             radial_noise_scale = 0.0,
             position_noise_scale = 0.0,
             velocity_noise_scale = 0.0,
         )
 
-        fiber_diameter = 0.47e-3
-        external_coil_diameter = 2.6188e-3  # from stl file
-        internal_coil_diameter = 0.5569e-3  # from stl file
+        fiber_diameter = Measured(0.47,MuscleUnits.mm())
+        external_coil_diameter = Measured(2.6188,MuscleUnits.mm())  # from stl file
+        internal_coil_diameter = Measured(0.5569,MuscleUnits.mm())  # from stl file
         coil_radius = (
             external_coil_diameter + internal_coil_diameter
         ) / 4  # lower: 1.075 upper:0.925
@@ -308,23 +324,21 @@ class SamuelPaperSupercoil(HierarchicalMuscleBase):
         ply_radius = (
             ply_external_diameter - fiber_diameter
         ) / 2  # lower:0.925  upper:1.075
-        self.cross_sectional_area = 0.5027
-        initial_link_per_fiber_length = 387  # turns/m
-        coils_per_length = 1 / (
-            1.7e-3
-        )  # illustrator 491  #53 / (75.13e-3) #lower: 1.075 upper:0.925
-        supercoils_per_length = 8 / (5.4e-3)
+        initial_link_per_fiber_length = Measured(0.387,1/MuscleUnits.mm()) # turns/m
+        coils_per_length = Measured(1 / (1.7),1/MuscleUnits.mm())  # illustrator 491  #53 / (75.13e-3) #lower: 1.075 upper:0.925
+        supercoils_per_length = Measured(8 / (5.4),1/MuscleUnits.mm()) 
 
         def ply_radius_profile(s):
-            return HierarchicalMuscleBase.Geometry.constant_profile(ply_radius, s)
+            return HierarchicalMuscleBase.Geometry.constant_profile(ply_radius, s,unit_collection)
 
         def coil_radius_profile(s):
             return HierarchicalMuscleBase.Geometry.constant_profile(
-                coil_radius, s
+                coil_radius, s,unit_collection
             ) 
 
         # data from Kinetic Research Group
         geometry = HierarchicalMuscleBase.Geometry(
+            unit_collection=unit_collection,
             fiber_radius = fiber_diameter / 2,  # m
             radial_profile_list = [coil_radius_profile, ply_radius_profile],
             start_position = np.array([0.0, 0.0, 0.0]),
@@ -337,50 +351,95 @@ class SamuelPaperSupercoil(HierarchicalMuscleBase):
             CCW_list = [False, False],
             n_ply_per_coil_level = [1, 3],
         )
-        properties = self.MaterialProperties(
+        properties = HierarchicalMuscleBase.MaterialProperties(
+            unit_collection=unit_collection,
             youngs_modulus=Measured(2038,SI.Pa("M"))
         )
-        properties = HierarchicalMuscleBase.MaterialProperties()
+        scaling_factor = (geometry.cross_sectional_area*properties.youngs_modulus/(sim_settings.E_scale*geometry.n_rods)).value
+        n_elem = sim_settings.n_elem_per_coil*geometry.turns_per_length_list[0]*geometry.muscle_length
+        fiber_length = geometry.helix_arclength(geometry.turns_per_length_list[0], geometry.fiber_radius, geometry.muscle_length)
+        separation_distance = np.sqrt((4.7e-4)**2+(fiber_length/(2*n_elem))**2)
+        print(scaling_factor)
         connection = MultiFixedElementParallelConnectionModel(
+            # central_connection_blocks=InteractionBlockCollection(
+            #     distance_block=Surface2SurfaceDistanceBlock,
+            #     adhesion_block=TractionSeparationAdhesion(k=1.5e1*scaling_factor,decay_factor=2.5e-5,separation_distance=5e-4),
+            #     contact_block=ContactBlock(k_repulsive=1e1*scaling_factor),
+            #     friction_block=ViscousDampingWithSlidingFriction(friction_coefficient=0.5,velocity_damping_coefficient=1e5),
+            #     torque_block=Surface2SurfaceOrientationPreservingTorque(),
+            # ),
             central_connection_blocks=InteractionBlockCollection(
                 distance_block=Surface2SurfaceDistanceBlock,
-                adhesion_block=TractionSeparationAdhesion(k=1.5e1,decay_factor=2.5e-5,separation_distance=5e-4),
-                contact_block=ContactBlock(k_repulsive=1e1),
-                friction_block=ViscousDampingWithSlidingFriction(friction_coefficient=0.5,velocity_damping_coefficient=1e5),
+                adhesion_block=LinearAdhesion(1.5e1*scaling_factor),
+                contact_block=ContactBlock(k_repulsive=1e1*scaling_factor),
+                friction_block=FrictionBlock(),
                 torque_block=Surface2SurfaceOrientationPreservingTorque(),
             ),
             neighbor_connection_blocks=InteractionBlockCollection(
                 distance_block=DistanceBlock,
-                adhesion_block=TractionSeparationAdhesion(k=1.5e1,decay_factor=2.5e-7,separation_distance=3.58e-4),
-                contact_block=ContactBlock(k_repulsive=1e1),
-                friction_block=ViscousDampingWithSlidingFriction(friction_coefficient=0.5,velocity_damping_coefficient=1e5),
-                torque_block=Surface2SurfaceOrientationPreservingTorque(),
+                adhesion_block=AdhesionBlock(),
+                contact_block=OffsetHertzianBlock(k_repulsive=1e7*scaling_factor,separation_distance=3.58e-4),
+                friction_block=FrictionBlock(),
+                torque_block=TorqueBlock(),
             ),
+            # central_connection_blocks=InteractionBlockCollection(
+            #     distance_block=Surface2SurfaceDistanceBlock,
+            #     # adhesion_block=LinearAdhesion(1.5e1*scaling_factor),
+            #     adhesion_block=TractionSeparationAdhesion(k=1.5e1*scaling_factor,decay_factor=2.5e-5,separation_distance=2e-4),
+            #     contact_block=ContactBlock(k_repulsive=1e1*scaling_factor),
+            #     friction_block=FrictionBlock(),
+            #     torque_block=Surface2SurfaceOrientationPreservingTorque(),
+            # ),
+            # neighbor_connection_blocks=InteractionBlockCollection(
+            #     distance_block=DistanceBlock,
+            #     # adhesion_block=TractionSeparationAdhesion(k=-1.5e1*scaling_factor,decay_factor=2.5e-7,separation_distance=3.58e-4),
+            #     adhesion_block=TractionSeparationAdhesion(k=1.5e1*scaling_factor,decay_factor=2.5e-5,separation_distance=2e-4),
+            #     # adhesion_block=AdhesionBlock(),
+            #     contact_block=OffsetHertzianBlock(k_repulsive=1e7*scaling_factor,separation_distance=3.58e-4),
+            #     friction_block=FrictionBlock(),
+            #     torque_block=TorqueBlock(),
+            # ),
             n_neighbors=1,
         )
         contact = HierarchicalMuscleBase.NoInteractionModel()
+        damping = HierarchicalMuscleBase.Damping(
+            nu = 3e-3,
+        )
         HierarchicalMuscleBase.__init__(
         self,
         sim_settings,
         geometry,
         properties,
+        damping,
         connection,
         contact,
+        unit_collection=unit_collection,
         )
-        self.name = "Samuel_supercoil_paper"
-        self.post_passive_strain = 0.1 #rough estimate from figure
+        self.name = "SamuelPaperSupercoil"
+        self.passive_strain_experimental = np.linspace(0, 0.20, 20)  # strain in %
+        self.passive_force_experimental = np.linspace(0, 3, 20)  # force in N
+        # self.passive_force_experimental = np.linspace(0, 100, 20)  # force in N
+        # self.passive_force_experimental = 1.0*np.array(list(range(0,24,2))+list(range(25,105,10)))  # force in N
+        # print(self.passive_force_experimental[19])
+        self.active_strain_experimental = np.linspace(-0.24, 0.3, 10)  # strain in %
+        self.active_force_experimental = np.linspace(0, 3, 20)  # force in N
+        self.post_passive_strain = 0.07 #rough estimate from figure
+            
+    @staticmethod 
+    def experimental_passive_curve():
+        return MuscleCurve.load(os.path.join(library_path,"experimental_data/SamuelMuscles/Supercoil/paper_passive.dat"))
     
     @staticmethod 
-    def experimental_passive_list():
-        return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/PaperSupercoil/Passive/list.dat")
+    def experimental_active_curve():
+        return MuscleCurve.load(os.path.join(library_path,"experimental_data/SamuelMuscles/Supercoil/paper_active.dat"))
     
     @staticmethod
     def experimental_active_list():
-        return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/PaperSupercoil/Active/list.dat")
+        return MuscleCurve.load("coiled_muscle_modeling/ExperimentalData/SamuelMuscles/PaperSupercoil/Active/list.dat")
 
     @staticmethod 
     def experimental_stran_temp():
-        return MuscleCurve.load("ExperimentalData/SamuelMuscles/PaperSupercoil/StrainTemp/data.dat")
+        return MuscleCurve.load("coiled_muscle_modeling/ExperimentalData/SamuelMuscles/PaperSupercoil/StrainTemp/data.dat")
     
 
 
@@ -475,3 +534,123 @@ class SamuelPaperSupercoil(HierarchicalMuscleBase):
 #             )
 #             self.post_passive_strain = 0.0423674 #from datasheet
 
+
+class SpiralMonocoil(HierarchicalMuscleBase):
+    def __init__(self,
+                unit_collection:Unit.Collection,
+                muscle_length:Measured) -> None:
+        actuation_power = 2.6 
+        sim_settings = HierarchicalMuscleBase.SimSettings(
+            unit_collection=unit_collection,
+            n_elem_per_coil = 48,  # at least 24 for stable coil beyond 30 seconds
+            actuation_start_temperature= Measured(21,MiscUnits.celsius()),  # °C
+            actuation_end_temperature= Measured(150,MiscUnits.celsius()),  # °C
+            actuation_coefficient = 0.014* ((53.25 - 21) ** (1 - actuation_power))/ 100,  # 0.025,  # result from tuning to no_strain_actuation_force (0.21/8)/95
+            actuation_power = actuation_power,
+            E_scale = 1e6,
+            radial_noise_scale = 0.0,
+            position_noise_scale = 0.0,
+            velocity_noise_scale = 0.0,
+        )
+
+        fiber_diameter = Measured(0.47,MuscleUnits.mm())
+        ply_radius = Measured(0.5,MuscleUnits.mm())
+        self.ply_radius = ply_radius.value
+        coil_radius = Measured(2.5,MuscleUnits.mm())+ply_radius
+        
+        initial_link_per_fiber_length = Measured(0.387,1/MuscleUnits.mm()) # turns/m
+        coils_per_length = Measured(1 / (10),1/MuscleUnits.mm())  # illustrator 491  #53 / (75.13e-3) #lower: 1.075 upper:0.925
+        supercoils_per_length = Measured(6,1/MuscleUnits.mm()) 
+
+        def ply_radius_profile(s):
+            return HierarchicalMuscleBase.Geometry.constant_profile(ply_radius, s,unit_collection)
+
+        def coil_radius_profile(s):
+            return HierarchicalMuscleBase.Geometry.constant_profile(
+                coil_radius, s,unit_collection
+            ) 
+
+        # data from Kinetic Research Group
+        geometry = HierarchicalMuscleBase.Geometry(
+            unit_collection=unit_collection,
+            fiber_radius = fiber_diameter / 2,  # m
+            radial_profile_list = [coil_radius_profile, ply_radius_profile],
+            start_position = np.array([0.0, 0.0, 0.0]),
+            direction = np.array([0.0, 0.0, 1.0]),
+            normal = np.array([1.0, 0.0, 0.0]),
+            angular_offset = np.pi / 2,  # rad
+            muscle_length = muscle_length,  # m
+            turns_per_length_list = [coils_per_length,supercoils_per_length],  # turns/m
+            initial_link_per_fiber_length = initial_link_per_fiber_length,  # turns/m
+            CCW_list = [False, False],
+            n_ply_per_coil_level = [1, 1],
+        )
+        properties = HierarchicalMuscleBase.MaterialProperties(
+            unit_collection=unit_collection,
+            youngs_modulus=Measured(2038,SI.Pa("M"))
+        )
+        scaling_factor = (geometry.cross_sectional_area*properties.youngs_modulus/(sim_settings.E_scale*geometry.n_rods)).value
+        print(scaling_factor)
+        connection = MultiFixedElementParallelConnectionModel(
+            central_connection_blocks=InteractionBlockCollection(
+                distance_block=Surface2SurfaceDistanceBlock,
+                adhesion_block=TractionSeparationAdhesion(k=1.5e1*scaling_factor,decay_factor=2.5e-5,separation_distance=5e-4),
+                contact_block=ContactBlock(k_repulsive=1e1*scaling_factor),
+                friction_block=ViscousDampingWithSlidingFriction(friction_coefficient=0.5,velocity_damping_coefficient=1e5),
+                torque_block=Surface2SurfaceOrientationPreservingTorque(),
+            ),
+            # central_connection_blocks=InteractionBlockCollection(
+            #     distance_block=DistanceBlock,
+            #     adhesion_block=AdhesionBlock(),
+            #     contact_block=ContactBlock(k_repulsive=1e1*scaling_factor),
+            #     friction_block=FrictionBlock(),
+            #     torque_block=TorqueBlock(),
+            # ),
+            neighbor_connection_blocks=InteractionBlockCollection(
+                distance_block=Surface2SurfaceDistanceBlock,
+                adhesion_block=TractionSeparationAdhesion(k=1.5e1*scaling_factor,decay_factor=2.5e-5,separation_distance=5e-4),
+                contact_block=ContactBlock(k_repulsive=1e1*scaling_factor),
+                friction_block=ViscousDampingWithSlidingFriction(friction_coefficient=0.5,velocity_damping_coefficient=1e5),
+                torque_block=Surface2SurfaceOrientationPreservingTorque(),
+            ),
+            # neighbor_connection_blocks=InteractionBlockCollection(
+            #     distance_block=DistanceBlock,
+            #     # adhesion_block=TractionSeparationAdhesion(k=1.5e1*scaling_factor,decay_factor=2.5e-7,separation_distance=3.58e-4),
+            #     adhesion_block=TractionSeparationAdhesion(k=1.5e1*scaling_factor,decay_factor=2.5e-7,separation_distance=3.59e-4),
+            #     contact_block=ContactBlock(k_repulsive=1e1*scaling_factor),
+            #     friction_block=ViscousDampingWithSlidingFriction(friction_coefficient=0.5,velocity_damping_coefficient=1e5),
+            #     torque_block=TorqueBlock(),
+            # ),
+            n_neighbors=1,
+        )
+        contact = HierarchicalMuscleBase.NoInteractionModel()
+        damping = HierarchicalMuscleBase.Damping(
+            nu = 3e-3,
+        )
+        HierarchicalMuscleBase.__init__(
+        self,
+        sim_settings,
+        geometry,
+        properties,
+        damping,
+        connection,
+        contact,
+        unit_collection=unit_collection,
+        )
+        self.name = "SprialMonocoil"
+        self.passive_strain_experimental = np.linspace(0, 0.20, 20)  # strain in %
+        self.passive_force_experimental = np.linspace(0, 3, 20)  # force in N
+        self.post_passive_strain = 0.1 #rough estimate from figure
+    
+    @staticmethod 
+    def experimental_passive_curve():
+        return MuscleCurve.load("ExperimentalData/SamuelMuscles/Supercoil/paper_passive.dat")
+    
+    @staticmethod
+    def experimental_active_list():
+        return MuscleCurve.load("ExperimentalData/SamuelMuscles/PaperSupercoil/Active/list.dat")
+
+    @staticmethod 
+    def experimental_stran_temp():
+        return MuscleCurve.load("ExperimentalData/SamuelMuscles/PaperSupercoil/StrainTemp/data.dat")
+    

@@ -3,7 +3,7 @@ import os
 from elastica import *
 from coiled_muscle_modeling import *
 from mesh_pyelastica import (
-    MeshRigidBodyRodFreeJoint,
+    RodMeshRigidBodyFreeJoint,
     MeshRigidBody,
     MeshRigidBodyPointSpring,
     MeshRigidBodyCallBack,
@@ -11,7 +11,6 @@ from mesh_pyelastica import (
 from svt import (
     plot_video_with_surface,
     PovraySceneDataFile,
-    RhinoSceneDataFile,
 )
 
 class MuscleCase(

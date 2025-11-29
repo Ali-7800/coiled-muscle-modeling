@@ -468,7 +468,7 @@ def get_fiber_geometry(
     )
     intrinsic_link = coil_writhe[0] + total_intrinsic_twist[0]
     print("Intrinsic_link_per_length:" + str((intrinsic_link) / fiber_length))
-    injected_twist = (initial_link_per_fiber_length * fiber_length) - intrinsic_link
+    injected_twist = ((initial_link_per_fiber_length * fiber_length) - intrinsic_link)
     # print("Writhe = "+str(coil_writhe[0]))
     # print("Link = "+str(initial_link_per_length*length))
     # print("Intrinsic Twist = "+str(total_intrinsic_twist[0]))

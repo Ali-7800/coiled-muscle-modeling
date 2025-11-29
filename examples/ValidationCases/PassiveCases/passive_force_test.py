@@ -18,12 +18,15 @@ matplotlib.use("TkAgg")
 # test_muscle = Samuel_monocoil_paper(coil_radius_modifier=1.03,fiber_radius_modifier=0.97,muscle_length=10e-3,experimental_data=True)
 # test_muscle = Samuel_supercoil_paper(experimental_data=True,muscle_length=10e-3)
 # test_muscle = robot_supercoil_paper(experimental_data=False,muscle_length=10)
-test_muscle = SamuelMonocoil(
-                            coil_radius_modifier=1.03,
-                            fiber_radius_modifier=0.97,
-                            muscle_length=Measured(10,MuscleUnits.mm()),
-                            unit_collection=SI())
+# test_muscle = SamuelPaperMonocoil(
+#                             coil_radius_modifier=1.03,
+#                             fiber_radius_modifier=0.97,
+#                             muscle_length=Measured(10,MuscleUnits.mm()),
+#                             unit_collection=SI())
+# test_muscle = SamuelPaperSupercoil(muscle_length=Measured(10,MuscleUnits.mm()),unit_collection=SI())
+test_muscle = SamuelPaperMonocoil(coil_radius_modifier=1.0,fiber_radius_modifier=1.0,muscle_length=Measured(10,MuscleUnits.mm()),unit_collection=SI())
 
+print(SamuelPaperMonocoil.experimental_passive_curve())
 
 sim_settings = SingleMuscleSimSettings(
                 sim_name="PassiveForceTest",
@@ -46,10 +49,11 @@ sim_settings = SingleMuscleSimSettings(
                     actuation_duration=0,
                 ),
                 post_processing_settings=SingleMuscleSimSettings.PostProcessingSettings(
+                    save_folder = os.getcwd(),
                 )
                 )
 
-tested_idx = [0,2, 4, 6, -6]
+tested_idx = range(20)
 
 
 current_path = os.getcwd()
@@ -150,23 +154,23 @@ elif sim_settings.constrain_settings.test_type=="Isobaric":
                 "Passive")
 
     plt.rc("font", size=8)  # controls default text sizes
-    figure = MuscleFigure(x_unit=MuscleUnits.strain_units(),y_unit=SI.N())
-    figure.plotCurve(simulation_curve)
-
+    figure = MuscleFigure(x_unit=MuscleUnits.strain_units(),y_unit=MuscleUnits.MPa())
+    figure.plotCurve(simulation_curve,marker = 'o')
+    simulation_curve.save_to("simulation_curve",sim_settings.save_folder+ "/")
 
 else:
     print("Please make sure one of isometric_test or isobaric_test is True, not both")
 
-plt.legend()
-# plt.savefig(
-#     sim_settings.save_folder + "/plot_" + sim_settings.additional_identifier + ".png",
-#     dpi=300,
-# )
+figure.plotCurve(test_muscle.experimental_passive_curve())
+plt.savefig(
+    sim_settings.save_folder + "/plot_" + sim_settings.additional_identifier + ".png",
+    dpi=300,
+)
+plt.show()
 # plt.savefig(
 #     sim_settings.save_folder + "/plot_" + sim_settings.additional_identifier + ".eps",
 #     dpi=300,
 # )
-plt.show()
 
 if sim_settings.post_processing_settings.save_data:
     data_filename = (
@@ -176,4 +180,4 @@ if sim_settings.post_processing_settings.save_data:
                     + "_"
                     + sim_settings.additional_identifier
                 )
-    simulation_curve.save_to(data_filename)
+    simulation_curve.save_to(data_filename,sim_settings.post_processing_settings.save_folder+"/")
