@@ -190,7 +190,7 @@ class MuscleMeshRigidBodyFreeJoint(FreeJoint):
             damping_force = nu[c] * relative_velocity
 
             total_force = elastic_force + damping_force
-            system_one_external_forces[..., index_one[c]] += total_force/E_scale[k]
+            system_one_external_forces[..., index_one[c]] += total_force/E_scale[c]
             system_two_external_forces[..., index_two[c]] -= total_force
             system_two_external_torques[
                 ..., index_two[c]
