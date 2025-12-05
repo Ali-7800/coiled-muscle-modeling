@@ -385,11 +385,11 @@ def get_fiber_geometry(
     binormal_dict[0] =  vc.Vector.zero
     unit_array = [1*N.i,1*N.j,1*N.k]
     for a,b,c,unit in zip(direction,normal,binormal,unit_array):
-        if a>1e-14:
+        if abs(a)>1e-14:
             direction_dict[0] += a*unit
-        if b>1e-14:
+        if abs(b)>1e-14:
             normal_dict[0] += b*unit
-        if c>1e-14:
+        if abs(c)>1e-14:
             binormal_dict[0] += c*unit
     position_dict[0] = s * direction_dict[0]
 

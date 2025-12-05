@@ -60,7 +60,7 @@ class EndpointForcesWithStartTime(NoForces):
         self.start_time = start_time
         self.end_time = end_time
 
-    def apply_forces(self, system: SystemType, time=0.0):
+    def apply_forces(self, system, time=0.0):
         self.compute_end_point_forces_with_start_time(
             system.external_forces,
             self.start_force,

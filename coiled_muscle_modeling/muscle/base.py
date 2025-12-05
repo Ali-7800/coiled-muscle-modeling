@@ -390,7 +390,7 @@ class CoiledMuscle:
         for rod_id in self.rod_ids:
             simulation.detect_contact_between(
                 first_system=self.muscle_rods[rod_id],
-                second_second=system,
+                second_system=system,
             ).using(contact_class, *args, **kwargs)
 
     def constrain_muscle(self, simulation, *args, **kwargs):
