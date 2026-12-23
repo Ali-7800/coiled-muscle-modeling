@@ -11,6 +11,20 @@ from coiled_muscle_modeling.muscle.connection_models import MultiFixedElementPar
 from coiled_muscle_modeling.muscle.interaction_blocks import *
 library_path = os.path.dirname(os.path.realpath(__file__))
 
+def load_paper_curve(muscle:str,state:str):
+    """
+    Loads a stress-strain curve measured for the paper.
+    muscle is "Monocoil" or "Supercoil", and state is "passive" or "active".
+    """
+    return MuscleCurve.from_text(
+        os.path.join(library_path,"experimental_data","SamuelMuscles",muscle,"paper_{0}.txt".format(state)),
+        x_unit=MuscleUnits.strain_percent(),
+        y_unit=MuscleUnits.MPa(),
+        cross_sectional_area=Measured(0.5027,SI.m("m")**2),
+        type="Experiment",
+        name=state.capitalize(),
+    )
+
 class SamuelMonocoil(HierarchicalMuscleBase):
     def __init__(self,
                  unit_collection:Unit.Collection,
@@ -178,7 +192,11 @@ class SamuelPaperMonocoil(HierarchicalMuscleBase):
 
     @staticmethod 
     def experimental_passive_curve():
-        return MuscleCurve.load(os.path.join(library_path,"experimental_data/SamuelMuscles/Monocoil/paper_passive.dat"))
+        return load_paper_curve("Monocoil","passive")
+
+    @staticmethod 
+    def experimental_active_curve():
+        return load_paper_curve("Monocoil","active")
     
 
     @staticmethod 
@@ -427,11 +445,11 @@ class SamuelPaperSupercoil(HierarchicalMuscleBase):
             
     @staticmethod 
     def experimental_passive_curve():
-        return MuscleCurve.load(os.path.join(library_path,"experimental_data/SamuelMuscles/Supercoil/paper_passive.dat"))
+        return load_paper_curve("Supercoil","passive")
     
     @staticmethod 
     def experimental_active_curve():
-        return MuscleCurve.load(os.path.join(library_path,"experimental_data/SamuelMuscles/Supercoil/paper_active.dat"))
+        return load_paper_curve("Supercoil","active")
     
     @staticmethod
     def experimental_active_list():
@@ -644,7 +662,7 @@ class SpiralMonocoil(HierarchicalMuscleBase):
     
     @staticmethod 
     def experimental_passive_curve():
-        return MuscleCurve.load("ExperimentalData/SamuelMuscles/Supercoil/paper_passive.dat")
+        return load_paper_curve("Supercoil","passive")
     
     @staticmethod
     def experimental_active_list():

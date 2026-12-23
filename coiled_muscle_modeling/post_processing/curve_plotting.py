@@ -53,6 +53,15 @@ class MuscleCurve(Measured.Curve):
                 ValueError("x axis dimensions and y axis dimensions do not make a known curve type, please check units or add new curve type")
             return x_label,y_label,classification
         
+        @classmethod
+        def from_text(cls,file_path:str,x_unit,y_unit,cross_sectional_area:Measured,type:str,name:str):
+            """
+            Reads a curve from a text file with two columns, x and y
+            """
+            data = np.loadtxt(file_path)
+            Check.condition(data.ndim == 2 and data.shape[-1] == 2,ValueError,"Data must have two columns")
+            return cls(Measured(data[:,0],x_unit),Measured(data[:,1],y_unit),cross_sectional_area,type,name)
+
         @staticmethod
         def valid_types():
             return ["Simulation","Experiment"]

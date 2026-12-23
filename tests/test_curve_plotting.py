@@ -6,7 +6,13 @@ import numpy as np
 import pytest
 from svt import SI, Measured
 
-from coiled_muscle_modeling import MuscleCurve, MuscleFigure, MuscleUnits
+from coiled_muscle_modeling import (
+    MuscleCurve,
+    MuscleFigure,
+    MuscleUnits,
+    SamuelPaperMonocoil,
+    SamuelPaperSupercoil,
+)
 
 
 @pytest.fixture
@@ -35,3 +41,17 @@ def test_curve_survives_saving(curve, tmp_path):
     loaded = MuscleCurve.load(str(tmp_path / "curve.dat"))
     np.testing.assert_allclose(loaded.y.value, curve.y.value)
     assert loaded.name == "Passive"
+
+
+@pytest.mark.parametrize("muscle", [SamuelPaperMonocoil, SamuelPaperSupercoil])
+@pytest.mark.parametrize("state", ["passive", "active"])
+def test_paper_data_is_plotted_as_strain(muscle, state):
+    curve = getattr(muscle, "experimental_{0}_curve".format(state))()
+    figure = MuscleFigure(x_unit=MuscleUnits.strain_units(), y_unit=MuscleUnits.MPa())
+    figure.plotCurve(curve)
+
+    (line,) = figure.axes.get_lines()
+    # The paper covers strains up to 30 %, and contractions of about 25 %
+    assert 0.1 < line.get_xdata().max() < 0.4
+    assert -0.3 < line.get_xdata().min() < 0.01
+    assert 1 < line.get_ydata().max() < 30
