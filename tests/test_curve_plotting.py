@@ -4,7 +4,7 @@ matplotlib.use("Agg")
 
 import numpy as np
 import pytest
-from svt import SI, Measured
+from svt import SI, Measured, MiscUnits
 
 from coiled_muscle_modeling import (
     MuscleCurve,
@@ -55,3 +55,17 @@ def test_paper_data_is_plotted_as_strain(muscle, state):
     assert 0.1 < line.get_xdata().max() < 0.4
     assert -0.3 < line.get_xdata().min() < 0.01
     assert 1 < line.get_ydata().max() < 30
+
+
+@pytest.mark.parametrize(
+    "muscle, contraction",
+    [(SamuelPaperMonocoil, 0.3506), (SamuelPaperSupercoil, 0.2050)],
+)
+def test_strain_temperature_data_is_plotted(muscle, contraction):
+    figure = MuscleFigure(x_unit=MiscUnits.celsius(), y_unit=MuscleUnits.strain_units())
+    figure.plotCurve(muscle.experimental_stran_temp())
+
+    (line,) = figure.axes.get_lines()
+    assert 20 < line.get_xdata().min() < 30
+    assert 140 < line.get_xdata().max() < 145
+    assert line.get_ydata().min() == pytest.approx(-contraction, abs=1e-4)

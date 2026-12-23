@@ -37,6 +37,9 @@ class MuscleCurve(Measured.Curve):
         
         @staticmethod
         def classify_curve(x_axis_unit,y_axis_unit):
+            # A MiscUnit, such as °C, has the dimension of its SI counterpart
+            x_axis_unit = getattr(x_axis_unit,"SI_unit",x_axis_unit)
+            y_axis_unit = getattr(y_axis_unit,"SI_unit",y_axis_unit)
             if (x_axis_unit.dimension == Unit.Dimension([],[])) and (y_axis_unit.dimension == Unit.Dimension(["mass","length"],["time","time"])):
                 x_label = "Strain"
                 y_label = "Force"
@@ -45,12 +48,12 @@ class MuscleCurve(Measured.Curve):
                 x_label = "Strain"
                 y_label = "Stress"
                 classification = "Displacement-Force"
-            elif x_axis_unit.dimension == "(temperature)" and y_axis_unit.dimension == "()":
+            elif (x_axis_unit.dimension == Unit.Dimension(["temperature"],[])) and (y_axis_unit.dimension == Unit.Dimension([],[])):
                 x_label = "Temperature"
                 y_label = "Strain"
                 classification = "Temperature-Length"
             else:
-                ValueError("x axis dimensions and y axis dimensions do not make a known curve type, please check units or add new curve type")
+                raise ValueError("x axis dimensions and y axis dimensions do not make a known curve type, please check units or add new curve type")
             return x_label,y_label,classification
         
         @classmethod
