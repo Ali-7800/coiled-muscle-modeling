@@ -20,20 +20,20 @@ class IsometricBC(ConstraintBase):
         self.constrain_start_directors = constrain_start_directors
         self.constrained_nodes = constrained_nodes
 
-    def constrain_values(self, rod, time):
+    def constrain_values(self, system, time):
         if time > self.constrain_start_time:
             for i in self.constrained_nodes:
-                rod.position_collection[..., i] = self.constrain_start_positions[..., i]
-                rod.director_collection[..., i] = self.constrain_start_directors[..., i]
+                system.position_collection[..., i] = self.constrain_start_positions[..., i]
+                system.director_collection[..., i] = self.constrain_start_directors[..., i]
         else:
-            self.constrain_start_positions[:] = rod.position_collection[:]
-            self.constrain_start_directors[:] = rod.director_collection[:]
+            self.constrain_start_positions[:] = system.position_collection[:]
+            self.constrain_start_directors[:] = system.director_collection[:]
 
-    def constrain_rates(self, rod, time):
+    def constrain_rates(self, system, time):
         if time > self.constrain_start_time:
             for i in self.constrained_nodes:
-                rod.velocity_collection[..., i] = 0.0
-                rod.omega_collection[..., i] = 0.0
+                system.velocity_collection[..., i] = 0.0
+                system.omega_collection[..., i] = 0.0
 
 
 class IsometricStrainBC(ConstraintBase):
@@ -59,11 +59,11 @@ class IsometricStrainBC(ConstraintBase):
         self.direction = direction
         self.tol = 1e-3
 
-    def constrain_values(self, rod, time):
+    def constrain_values(self, system, time):
         length = np.linalg.norm(
             (
-                rod.position_collection[..., self.length_node_idx[1]]
-                - rod.position_collection[..., self.length_node_idx[0]]
+                system.position_collection[..., self.length_node_idx[1]]
+                - system.position_collection[..., self.length_node_idx[0]]
             )
             * self.direction
         )
@@ -73,17 +73,17 @@ class IsometricStrainBC(ConstraintBase):
         ):
             self.condition = True
             for i in self.constraint_node_idx:
-                rod.position_collection[..., i] = self.constrain_start_positions[..., i]
-                rod.director_collection[..., i] = self.constrain_start_directors[..., i]
+                system.position_collection[..., i] = self.constrain_start_positions[..., i]
+                system.director_collection[..., i] = self.constrain_start_directors[..., i]
         else:
-            self.constrain_start_positions[:] = rod.position_collection[:]
-            self.constrain_start_directors[:] = rod.director_collection[:]
+            self.constrain_start_positions[:] = system.position_collection[:]
+            self.constrain_start_directors[:] = system.director_collection[:]
 
-    def constrain_rates(self, rod, time):
+    def constrain_rates(self, system, time):
         length = np.linalg.norm(
             (
-                rod.position_collection[..., self.length_node_idx[1]]
-                - rod.position_collection[..., self.length_node_idx[0]]
+                system.position_collection[..., self.length_node_idx[1]]
+                - system.position_collection[..., self.length_node_idx[0]]
             )
             * self.direction
         )
@@ -92,10 +92,10 @@ class IsometricStrainBC(ConstraintBase):
             or self.condition
         ):
             for i in self.constraint_node_idx:
-                rod.velocity_collection[..., i] = 0.0
-                rod.acceleration_collection[..., i] = 0.0
-                rod.omega_collection[..., i] = 0.0
-                rod.alpha_collection[..., i] = 0.0
+                system.velocity_collection[..., i] = 0.0
+                system.acceleration_collection[..., i] = 0.0
+                system.omega_collection[..., i] = 0.0
+                system.alpha_collection[..., i] = 0.0
 
 
 class CoilTwistBC(ConstraintBase):
@@ -124,38 +124,38 @@ class CoilTwistBC(ConstraintBase):
             ..., 0
         ]  # rotation matrix at each time step
 
-    def constrain_values(self, rod, time):
+    def constrain_values(self, system, time):
         if time > self.constrain_start_time:
             for i in self.twisted_nodes:
                 current_node_height = np.dot(
-                    rod.position_collection[..., i], self.coil_direction
+                    system.position_collection[..., i], self.coil_direction
                 )
                 angle_vector = (
-                    rod.position_collection[..., i]
+                    system.position_collection[..., i]
                     - current_node_height * self.coil_direction
                 )  # this gives you the angle with respect to the normal and binormal
-                rod.position_collection[..., i] = (
+                system.position_collection[..., i] = (
                     current_node_height * self.coil_direction
                     + self.rotation_matrix @ angle_vector
                 )
-                rod.director_collection[..., i] = (
-                    self.rotation_matrix @ rod.director_collection[..., i]
+                system.director_collection[..., i] = (
+                    self.rotation_matrix @ system.director_collection[..., i]
                 )
 
-    def constrain_rates(self, rod, time):
+    def constrain_rates(self, system, time):
         if time > self.constrain_start_time:
             for i in self.twisted_nodes:
                 current_node_height = np.dot(
-                    rod.position_collection[..., i], self.coil_direction
+                    system.position_collection[..., i], self.coil_direction
                 )
                 angle_vector = (
-                    rod.position_collection[..., i]
+                    system.position_collection[..., i]
                     - current_node_height * self.coil_direction
                 )  # this gives you the angle with respect to the normal and binormal
                 rotation_normal_vector = np.cross(self.coil_direction, angle_vector)
-                rod.velocity_collection[..., i] = (
+                system.velocity_collection[..., i] = (
                     self.twisting_angular_speed
                     * self.coil_radius
                     * rotation_normal_vector
                 )
-                rod.omega_collection[..., i] = self.twisting_angular_speed
+                system.omega_collection[..., i] = self.twisting_angular_speed

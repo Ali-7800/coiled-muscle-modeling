@@ -29,7 +29,7 @@ class EndpointForcesWithStartTime(NoForces):
         ramp_up_time,
         ramp_down_time,
         start_time,
-        end_time=np.infty,
+        end_time=np.inf,
     ):
         """
 

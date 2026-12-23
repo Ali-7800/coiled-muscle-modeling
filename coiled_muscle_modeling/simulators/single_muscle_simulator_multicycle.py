@@ -1,13 +1,11 @@
 import numpy as np
 import os
 from elastica import *
-from svt import (
-    plot_video_without_surface,
-    PovraySceneDataFile,
-)
-from coiled_muscle_modeling import *
+from svt import Check
+from coiled_muscle_modeling.muscle import *
+from coiled_muscle_modeling.post_processing import *
 from typing import Callable
-from coiled_muscle_modeling.simulators.single_muscle_simulator import SingleMuscleSimSettings
+from coiled_muscle_modeling.simulators.single_muscle_simulator import SingleMuscleSimSettings, save_rendering
 
 class MuscleCase(
     BaseSystemCollection,
@@ -34,7 +32,7 @@ class SingleMuscleMulticycleSimSettings(SingleMuscleSimSettings):
                     n_cycles:int,
                     rest_duration:float,
                     force_mag_func:Callable[[int,float], float],
-                    forcing_duration_func:Callable[int, float],
+                    forcing_duration_func:Callable[[int], float],
                     forcing_start_time=0.0,
     ) -> None:
             self.force_magnitude = force_magnitude
@@ -143,13 +141,12 @@ def muscle_stretching_actuation_simulator_multicycle(
         muscle.actuate(
             muscle_sim,
             ArtficialMuscleActuation,
-            contraction_time=sim_settings.actuation_settings.actuation_duration,
-            start_time=sim_settings.actuation_settings.start_time,
-            kappa_change=input_muscle_base.sim_settings.actuation_kappa_change,
-            slope_adjuster=input_muscle_base.sim_settings.actuation_slope_adjuster,
-            room_temperature=input_muscle_base.sim_settings.actuation_start_temperature,
+            actuation_time=sim_settings.actuation_settings.actuation_duration,
+            start_time=sim_settings.actuation_settings.actuation_start_time,
+            actuation_coefficient=input_muscle_base.sim_settings.actuation_coefficient,
+            actuation_power=input_muscle_base.sim_settings.actuation_power,
+            start_temperature=input_muscle_base.sim_settings.actuation_start_temperature,
             end_temperature=input_muscle_base.sim_settings.actuation_end_temperature,
-            youngs_modulus_coefficients=input_muscle_base.properties.youngs_modulus_coefficients,
             thermal_expansion_coefficient=input_muscle_base.properties.thermal_expansion_coefficient,
         )
 
@@ -193,95 +190,7 @@ def muscle_stretching_actuation_simulator_multicycle(
     time_stepper = PositionVerlet()
     integrate(time_stepper, muscle_sim, sim_settings.final_time, total_steps)
 
-    # plotting the videos
-    if sim_settings.post_processing_settings.plot_video:
-        if sim_settings.constrain_settings.test_type == "Isometric":
-            filename_video = (
-                sim_settings.sim_name
-                + "_strain_"
-                + str(sim_settings.forcing_settings.desired_muscle_strain)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-                + ".mp4"
-            )
-        elif sim_settings.constrain_settings.test_type == "Isobaric":
-            filename_video = (
-                sim_settings.sim_name
-                + "_force_mag_"
-                + str(sim_settings.forcing_settings.force_magnitude)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-                + ".mp4"
-            )
-        else:
-            filename_video = (
-                sim_settings.sim_name
-                + "_temperature_"
-                + str(input_muscle_base.sim_settings.actuation_end_temperature)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-                + ".mp4"
-            )
-
-        plot_video_without_surface(
-            rendering_dict_list,
-            folder_name=sim_settings.save_folder,
-            video_name=filename_video,
-            fps=sim_settings.post_processing_settings.rendering_fps,
-            step=1,
-            vis3D=False,
-            visXY=False,
-            visXZ=True,
-            visZY=False,
-            x_limits=[
-                -input_muscle_base.geometry.muscle_length / 2,
-                input_muscle_base.geometry.muscle_length / 2,
-            ],
-            y_limits=[
-                -input_muscle_base.geometry.muscle_length / 2,
-                input_muscle_base.geometry.muscle_length / 2,
-            ],
-            z_limits=[
-                -1.1 * input_muscle_base.geometry.muscle_length,
-                2.1 * input_muscle_base.geometry.muscle_length,
-            ],
-        )
-    if sim_settings.post_processing_settings.povray_viz or sim_settings.post_processing_settings.rhino_viz:
-        if sim_settings.constrain_settings.test_type == "Isometric":
-            filename = (
-                sim_settings.sim_name
-                + "_strain_"
-                + str(sim_settings.forcing_settings.desired_muscle_strain)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-            )
-        elif sim_settings.constrain_settings.test_type == "Isobaric":
-            filename = (
-                sim_settings.sim_name
-                + "_force_mag_"
-                + str(sim_settings.forcing_settings.force_magnitude)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-            )
-            if sim_settings.post_processing_settings.povray_viz:  
-                datafile = PovraySceneDataFile(name=filename,times=rendering_dict_list[0]["time"])
-                datafile.add_rod_group(input_muscle_base.name,rendering_dict_list)
-                datafile.save_to(sim_settings.post_processing_settings.save_folder)
-
-            # if sim_settings.rhino_viz:
-            #     datafile = RhinoSceneDataFile(name=filename,time=post_processing_dict_list[0]["time"])
-            #     datafile.add_rod_group(input_muscle.name,post_processing_dict_list)
-            #     datafile.save_to(sim_settings.save_folder)
+    save_rendering(input_muscle_base, sim_settings, rendering_dict_list)
 
     if sim_settings.post_processing_settings.return_data:
         return analysis_dict_list,rendering_dict_list

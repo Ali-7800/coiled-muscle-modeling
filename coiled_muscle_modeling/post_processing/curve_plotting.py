@@ -72,7 +72,7 @@ class MuscleFigure(MatplotlibFigure):
         #unit conversion
         curve.x.match_unit_to(self.x_unit)
         curve.y.match_unit_to(self.y_unit)
-        self._plotCurve(curve,
+        super().plotCurve(curve,
                         curve_label = "{0} ({1})".format(curve.name,curve.type),
                         x_label = self.x_label,
                         y_label = self.y_label,

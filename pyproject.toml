@@ -1,39 +1,49 @@
-# Poetry pyproject.toml: https://python-poetry.org/docs/pyproject/
 [build-system]
-requires = ["poetry_core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
-[tool.poetry]
+[project]
 name = "coiled-muscle-modeling"
 version = "0.0.1"
 description = "Simulations of twisted and coiled polymer artificial muscles"
-authors = ["Ali Albazroun <aia@illinois.edu>"]
 readme = "README.md"
-license = "MIT"
-repository = "https://github.com/Ali-7800/coiled-muscle-modeling"
-
-# ...
-packages = [
-    { include = "coiled_muscle_modeling" }
+requires-python = ">=3.10,<3.12"
+license = { text = "MIT" }
+authors = [
+    { name = "Ali Albazroun", email = "aia@illinois.edu" },
+]
+dependencies = [
+    "pyelastica>=1.0,<2",
+    "mesh_pyelastica",
+    "svt",
+    "numpy",
+    "numba",
+    "matplotlib",
+    "sympy>=1.13.3",
+    "dill>=0.3.9",
+    "tqdm",
 ]
 
+[project.urls]
+Repository = "https://github.com/Ali-7800/coiled-muscle-modeling"
 
-[tool.poetry.dependencies]
-python = ">=3.10,<3.12"
-pyelastica = "^0.3"
-sympy = "^1.13.3"
-dill = "^0.3.9"
-mesh_pyelastica = { git = "git@github.com:Ali-7800/MeshPyElastica.git", branch = "main"}
-svt = { git = "git@github.com:Ali-7800/SVT.git", branch = "main"}
+[dependency-groups]
+dev = [
+    "black",
+    "flake8",
+    "autoflake",
+    "pytest",
+    "pytest-cov",
+    "pre-commit",
+    "mypy",
+]
 
-[tool.poetry.dev-dependencies]
-black = "^22.3.0"
-flake8 = "^4.0.1"
-pre-commit = "^2.19.0"
-pytest = "^7.0.1"
-coverage = "^6.3.2"
-pytest-cov = "^3.0.0"
-mypy = "^0.982"
+[tool.uv.sources]
+mesh_pyelastica = { git = "https://github.com/Ali-7800/MeshPyElastica.git", branch = "main" }
+svt = { git = "https://github.com/Ali-7800/SVT.git", branch = "main" }
+
+[tool.hatch.build.targets.wheel]
+packages = ["coiled_muscle_modeling"]
 
 [tool.black]
 # https://github.com/psf/black

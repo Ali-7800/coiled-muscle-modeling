@@ -1,11 +1,9 @@
 import numpy as np
 import os
 from elastica import *
-from svt import (
-    plot_video_without_surface,
-    PovraySceneDataFile,
-)
-from coiled_muscle_modeling import *
+from svt import Check
+from coiled_muscle_modeling.muscle import *
+from coiled_muscle_modeling.post_processing import *
 
 class MuscleCase(
     BaseSystemCollection,
@@ -40,6 +38,7 @@ class SingleMuscleSimSettings:
         self.actuation_settings = actuation_settings
         Check.object_class(post_processing_settings,SingleMuscleSimSettings.PostProcessingSettings,"post_processing_settings")
         self.post_processing_settings = post_processing_settings
+        self.save_folder = post_processing_settings.save_folder
 
     class ConstrainSettings:
         def __init__(self,
@@ -48,6 +47,7 @@ class SingleMuscleSimSettings:
             Check.validity(test_type,"test_type",["Isometric","Isobaric","Actuation"])
             self.test_type = test_type
             Check.condition(constrain_start_time>=0,ValueError,"constrain_start_time must be greater than or equal to 0")
+            self.constrain_start_time = constrain_start_time
     
     class ForcingSettings:
         def __init__(self,
@@ -103,6 +103,45 @@ class SingleMuscleSimSettings:
             self.additional_curves = additional_curves
             
 
+
+
+def save_rendering(input_muscle_base, sim_settings, rendering_dict_list):
+    """Save the renderings that the post processing settings ask for."""
+    settings = sim_settings.post_processing_settings
+    if not (settings.plot_video or settings.povray_viz):
+        return
+
+    test_type = sim_settings.constrain_settings.test_type
+    if test_type == "Isometric":
+        varied = "strain_" + str(sim_settings.forcing_settings.desired_muscle_strain)
+    elif test_type == "Isobaric":
+        varied = "force_mag_" + str(sim_settings.forcing_settings.force_magnitude)
+    else:
+        varied = "temperature_" + str(
+            input_muscle_base.sim_settings.actuation_end_temperature
+        )
+
+    scene = build_muscle_scene(
+        rendering_dict_list,
+        input_muscle_base.geometry.muscle_length,
+        input_muscle_base.geometry.direction,
+        input_muscle_base.geometry.normal,
+    )
+    save_muscle_scene(
+        scene,
+        rendering_dict_list[0]["time"],
+        sim_settings.save_folder,
+        "_".join(
+            [
+                sim_settings.sim_name,
+                varied,
+                input_muscle_base.name,
+                sim_settings.additional_identifier,
+            ]
+        ),
+        interactive=settings.plot_video,
+        povray=settings.povray_viz,
+    )
 
 
 def muscle_stretching_actuation_simulator(
@@ -238,95 +277,7 @@ def muscle_stretching_actuation_simulator(
     time_stepper = PositionVerlet()
     integrate(time_stepper, muscle_sim, sim_settings.final_time, total_steps)
 
-    # plotting the videos
-    if sim_settings.post_processing_settings.plot_video:
-        if sim_settings.constrain_settings.test_type == "Isometric":
-            filename_video = (
-                sim_settings.sim_name
-                + "_strain_"
-                + str(sim_settings.forcing_settings.desired_muscle_strain)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-                + ".mp4"
-            )
-        elif sim_settings.constrain_settings.test_type == "Isobaric":
-            filename_video = (
-                sim_settings.sim_name
-                + "_force_mag_"
-                + str(sim_settings.forcing_settings.force_magnitude)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-                + ".mp4"
-            )
-        else:
-            filename_video = (
-                sim_settings.sim_name
-                + "_temperature_"
-                + str(input_muscle_base.sim_settings.actuation_end_temperature)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-                + ".mp4"
-            )
-
-        plot_video_without_surface(
-            rendering_dict_list,
-            folder_name=sim_settings.save_folder,
-            video_name=filename_video,
-            fps=sim_settings.post_processing_settings.rendering_fps,
-            step=1,
-            vis3D=False,
-            visXY=False,
-            visXZ=True,
-            visZY=False,
-            x_limits=[
-                -input_muscle_base.geometry.muscle_length / 2,
-                input_muscle_base.geometry.muscle_length / 2,
-            ],
-            y_limits=[
-                -input_muscle_base.geometry.muscle_length / 2,
-                input_muscle_base.geometry.muscle_length / 2,
-            ],
-            z_limits=[
-                -1.1 * input_muscle_base.geometry.muscle_length,
-                2.1 * input_muscle_base.geometry.muscle_length,
-            ],
-        )
-    if sim_settings.post_processing_settings.povray_viz or sim_settings.post_processing_settings.rhino_viz:
-        if sim_settings.constrain_settings.test_type == "Isometric":
-            filename = (
-                sim_settings.sim_name
-                + "_strain_"
-                + str(sim_settings.forcing_settings.desired_muscle_strain)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-            )
-        elif sim_settings.constrain_settings.test_type == "Isobaric":
-            filename = (
-                sim_settings.sim_name
-                + "_force_mag_"
-                + str(sim_settings.forcing_settings.force_magnitude)
-                + "_"
-                + input_muscle_base.name
-                + "_"
-                + sim_settings.additional_identifier
-            )
-            if sim_settings.post_processing_settings.povray_viz:  
-                datafile = PovraySceneDataFile(name=filename,times=rendering_dict_list[0]["time"])
-                datafile.add_rod_group(input_muscle_base.name,rendering_dict_list)
-                datafile.save_to(sim_settings.post_processing_settings.save_folder)
-
-            # if sim_settings.rhino_viz:
-            #     datafile = RhinoSceneDataFile(name=filename,time=post_processing_dict_list[0]["time"])
-            #     datafile.add_rod_group(input_muscle.name,post_processing_dict_list)
-            #     datafile.save_to(sim_settings.save_folder)
+    save_rendering(input_muscle_base, sim_settings, rendering_dict_list)
 
     if sim_settings.post_processing_settings.return_data:
         return analysis_dict_list,rendering_dict_list

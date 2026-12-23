@@ -4,28 +4,12 @@ This repository is for developing models of Twisted and Coiled Polymer Actuators
 
 ## Installation
 
-Below are steps of how to install `coiled-muscle-modeling`. `poetry` is used to manage
-the project, although most of the important commands will be provided in `Makefile`.
-
-1. Clone!
-
-First **create the fork repository and clone** to your local machine.
-
-2. Virtual python workspace: `conda`, `pyenv`, or `venv`.
-
-We recommend using python version above 3.10.
+The project is managed with [uv](https://docs.astral.sh/uv/getting-started/installation/) and needs Python 3.10 or 3.11, which uv installs if it is missing.
 
 ```bash
-conda create --name coiled-muscle-modeling-env
-conda activate coiled-muscle-modeling-env
-conda install python==3.10
+git clone https://github.com/Ali-7800/coiled-muscle-modeling.git
+cd coiled-muscle-modeling
+uv sync
 ```
 
-3. Setup [`poetry`](https://python-poetry.org) and `dependencies`!
-
-```bash
-make poetry-download
-make install
-make pre-commit-install
-```
-
+This also installs [MeshPyElastica](https://github.com/Ali-7800/MeshPyElastica) and [SVT](https://github.com/Ali-7800/SVT) from GitHub. Run the tests with `uv run pytest`.

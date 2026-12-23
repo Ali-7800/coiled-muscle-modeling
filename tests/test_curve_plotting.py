@@ -1,0 +1,37 @@
+import matplotlib
+
+matplotlib.use("Agg")
+
+import numpy as np
+import pytest
+from svt import SI, Measured
+
+from coiled_muscle_modeling import MuscleCurve, MuscleFigure, MuscleUnits
+
+
+@pytest.fixture
+def curve():
+    return MuscleCurve(
+        Measured(np.array([0.0, 0.1, 0.2]), MuscleUnits.strain_units()),
+        Measured(np.array([0.0, 1.0, 2.0]), SI.N()),
+        Measured(5e-7, SI.m() ** 2),
+        "Simulation",
+        "Passive",
+    )
+
+
+def test_force_curve_is_plotted_as_stress(curve, tmp_path):
+    figure = MuscleFigure(x_unit=MuscleUnits.strain_units(), y_unit=MuscleUnits.MPa())
+    figure.plotCurve(curve, marker="o")
+
+    (line,) = figure.axes.get_lines()
+    np.testing.assert_allclose(line.get_xdata(), [0.0, 0.1, 0.2])
+    np.testing.assert_allclose(line.get_ydata(), [0.0, 2.0, 4.0])  # MPa
+    figure.save_image(str(tmp_path / "curve.png"))
+
+
+def test_curve_survives_saving(curve, tmp_path):
+    curve.save_to("curve", str(tmp_path) + "/")
+    loaded = MuscleCurve.load(str(tmp_path / "curve.dat"))
+    np.testing.assert_allclose(loaded.y.value, curve.y.value)
+    assert loaded.name == "Passive"
