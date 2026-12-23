@@ -1,5 +1,6 @@
 from elastica import *
 import numpy as np
+from collections import defaultdict
 from coiled_muscle_modeling.muscle.fiber_init import (
     get_fiber_geometry,
 )

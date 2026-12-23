@@ -37,6 +37,9 @@ class MuscleCurve(Measured.Curve):
         
         @staticmethod
         def classify_curve(x_axis_unit,y_axis_unit):
+            # A MiscUnit, such as °C, has the dimension of its SI counterpart
+            x_axis_unit = getattr(x_axis_unit,"SI_unit",x_axis_unit)
+            y_axis_unit = getattr(y_axis_unit,"SI_unit",y_axis_unit)
             if (x_axis_unit.dimension == Unit.Dimension([],[])) and (y_axis_unit.dimension == Unit.Dimension(["mass","length"],["time","time"])):
                 x_label = "Strain"
                 y_label = "Force"
@@ -45,14 +48,23 @@ class MuscleCurve(Measured.Curve):
                 x_label = "Strain"
                 y_label = "Stress"
                 classification = "Displacement-Force"
-            elif x_axis_unit.dimension == "(temperature)" and y_axis_unit.dimension == "()":
+            elif (x_axis_unit.dimension == Unit.Dimension(["temperature"],[])) and (y_axis_unit.dimension == Unit.Dimension([],[])):
                 x_label = "Temperature"
                 y_label = "Strain"
                 classification = "Temperature-Length"
             else:
-                ValueError("x axis dimensions and y axis dimensions do not make a known curve type, please check units or add new curve type")
+                raise ValueError("x axis dimensions and y axis dimensions do not make a known curve type, please check units or add new curve type")
             return x_label,y_label,classification
         
+        @classmethod
+        def from_text(cls,file_path:str,x_unit,y_unit,cross_sectional_area:Measured,type:str,name:str):
+            """
+            Reads a curve from a text file with two columns, x and y
+            """
+            data = np.loadtxt(file_path)
+            Check.condition(data.ndim == 2 and data.shape[-1] == 2,ValueError,"Data must have two columns")
+            return cls(Measured(data[:,0],x_unit),Measured(data[:,1],y_unit),cross_sectional_area,type,name)
+
         @staticmethod
         def valid_types():
             return ["Simulation","Experiment"]
@@ -72,7 +84,7 @@ class MuscleFigure(MatplotlibFigure):
         #unit conversion
         curve.x.match_unit_to(self.x_unit)
         curve.y.match_unit_to(self.y_unit)
-        self._plotCurve(curve,
+        super().plotCurve(curve,
                         curve_label = "{0} ({1})".format(curve.name,curve.type),
                         x_label = self.x_label,
                         y_label = self.y_label,

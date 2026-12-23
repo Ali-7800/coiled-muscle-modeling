@@ -29,7 +29,7 @@ class FreeMuscleConnection(FreeJoint):
         self.friction_block = friction_block
         self.torque_block = torque_block
 
-    def apply_forces(self, rod_one, index_one, rod_two, index_two):
+    def apply_forces(self, system_one, index_one, system_two, index_two, time=0.0):
         pass
 
 class FixedElementParallelConnection(FreeMuscleConnection):
@@ -47,8 +47,9 @@ class FixedElementParallelConnection(FreeMuscleConnection):
         super().__init__(distance_block, adhesion_block, contact_block, friction_block, torque_block)
 
     # Apply force is same as free joint
-    def apply_forces(self, rod_one, index_one, rod_two, index_two):
+    def apply_forces(self, system_one, index_one, system_two, index_two, time=0.0):
         # TODO: documentation
+        rod_one, rod_two = system_one, system_two
         distance, normalized_distance_vector,idx_separate,penetration_strain = self.distance_block.compute_distance(rod_one,rod_two,index_one.flatten(),index_two.flatten())
 
         spring_force = self.adhesion_block.compute_adhesion(distance,normalized_distance_vector)

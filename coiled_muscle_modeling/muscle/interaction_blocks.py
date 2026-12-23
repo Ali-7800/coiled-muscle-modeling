@@ -59,7 +59,7 @@ class DistanceBlock:
         )
         idx_separate = np.where(distance > 0)[0]
         penetration_strain = distance - (rod_one_radius[index_one]+rod_two_radius[index_two])
-        np.round_(penetration_strain, 12, penetration_strain)
+        np.round(penetration_strain, 12, penetration_strain)
         return distance,normalized_distance_vector,idx_separate,penetration_strain
     
 class PenetrationDistanceBlock(DistanceBlock):
@@ -117,7 +117,7 @@ class PenetrationDistanceBlock(DistanceBlock):
         first_element_depth = _batch_norm((0.5*rod_one_lengths[index_one]-rod_one_radius[index_one])*(_batch_dot(normalized_distance_vector,rod_one_tangents[:, index_one]))*rod_one_tangents[:, index_one] + rod_one_radius[index_one]*normalized_distance_vector)
         second_element_depth = _batch_norm((0.5*rod_two_lengths[index_two]-rod_two_radius[index_two])*(_batch_dot(-normalized_distance_vector,rod_two_tangents[:, index_two]))*rod_two_tangents[:, index_two] - rod_two_radius[index_two]*normalized_distance_vector)
         penetration_strain = distance - (first_element_depth+second_element_depth)
-        np.round_(penetration_strain, 12, penetration_strain)
+        np.round(penetration_strain, 12, penetration_strain)
         return distance,normalized_distance_vector,idx_separate,penetration_strain
 
 class Surface2SurfaceDistanceBlock(DistanceBlock):
@@ -249,7 +249,7 @@ class Surface2SurfaceDistanceBlock(DistanceBlock):
 
         # Compute spring force between two rods
         distance_vector = surface_position_rod_two - surface_position_rod_one
-        np.round_(distance_vector, 12, distance_vector)
+        np.round(distance_vector, 12, distance_vector)
         distance = _batch_norm(distance_vector)
         normalized_distance_vector = np.zeros((distance_vector.shape))
         idx_nonzero_distance = np.where(distance >= 1e-12)[0]
