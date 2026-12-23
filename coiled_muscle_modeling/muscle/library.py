@@ -37,6 +37,22 @@ def load_strain_temperature_curve(muscle:str):
         "Strain-temperature",
     )
 
+def load_experimental_list(muscle:str,state:str):
+    """
+    Loads the 10 repeated strain-force measurements of a muscle.
+    muscle is "Monocoil" or "Supercoil", and state is "passive" or "active".
+    """
+    return [
+        load_experimental_curve(
+            muscle,
+            os.path.join(state.capitalize(),"{0}.txt".format(i)),
+            MuscleUnits.strain_percent(),
+            SI.N(),
+            "{0} {1}".format(state.capitalize(),i),
+        )
+        for i in range(1,11)
+    ]
+
 def load_experimental_curve(muscle:str,file_name:str,x_unit,y_unit,name:str):
     return MuscleCurve.from_text(
         os.path.join(library_path,"experimental_data","SamuelMuscles",muscle,file_name),
@@ -122,11 +138,11 @@ class SamuelMonocoil(HierarchicalMuscleBase):
 
     @staticmethod 
     def experimental_passive_list():
-        return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/Monocoil/Passive/list.dat")
+        return load_experimental_list("Monocoil","passive")
     
     @staticmethod
     def experimental_active_list():
-        return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/Monocoil/Active/list.dat")
+        return load_experimental_list("Monocoil","active")
 
     @staticmethod 
     def experimental_stran_temp():
@@ -223,11 +239,11 @@ class SamuelPaperMonocoil(HierarchicalMuscleBase):
 
     @staticmethod 
     def experimental_passive_list():
-        return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/PaperMonocoil/Passive/list.dat")
+        return load_experimental_list("Monocoil","passive")
     
     @staticmethod
     def experimental_active_list():
-        return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/PaperMonocoil/Active/list.dat")
+        return load_experimental_list("Monocoil","active")
 
     @staticmethod 
     def experimental_stran_temp():
@@ -325,11 +341,11 @@ class SamuelSupercoil(HierarchicalMuscleBase):
 
     @staticmethod 
     def experimental_passive_list():
-        return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/Supercoil/Passive/list.dat")
+        return load_experimental_list("Supercoil","passive")
     
     @staticmethod
     def experimental_active_list():
-        return MuscleCurve.load_list("ExperimentalData/SamuelMuscles/Supercoil/Active/list.dat")
+        return load_experimental_list("Supercoil","active")
 
     @staticmethod 
     def experimental_stran_temp():
@@ -474,8 +490,12 @@ class SamuelPaperSupercoil(HierarchicalMuscleBase):
         return load_paper_curve("Supercoil","active")
     
     @staticmethod
+    def experimental_passive_list():
+        return load_experimental_list("Supercoil","passive")
+
+    @staticmethod
     def experimental_active_list():
-        return MuscleCurve.load("coiled_muscle_modeling/ExperimentalData/SamuelMuscles/PaperSupercoil/Active/list.dat")
+        return load_experimental_list("Supercoil","active")
 
     @staticmethod 
     def experimental_stran_temp():
@@ -688,7 +708,7 @@ class SpiralMonocoil(HierarchicalMuscleBase):
     
     @staticmethod
     def experimental_active_list():
-        return MuscleCurve.load("ExperimentalData/SamuelMuscles/PaperSupercoil/Active/list.dat")
+        return load_experimental_list("Supercoil","active")
 
     @staticmethod 
     def experimental_stran_temp():

@@ -69,3 +69,18 @@ def test_strain_temperature_data_is_plotted(muscle, contraction):
     assert 20 < line.get_xdata().min() < 30
     assert 140 < line.get_xdata().max() < 145
     assert line.get_ydata().min() == pytest.approx(-contraction, abs=1e-4)
+
+
+@pytest.mark.parametrize("muscle", [SamuelPaperMonocoil, SamuelPaperSupercoil])
+@pytest.mark.parametrize("state", ["passive", "active"])
+def test_repeated_measurements_are_loaded_in_order(muscle, state):
+    curves = getattr(muscle, "experimental_{0}_list".format(state))()
+    assert [curve.name for curve in curves] == [
+        "{0} {1}".format(state.capitalize(), i) for i in range(1, 11)
+    ]
+    figure = MuscleFigure(x_unit=MuscleUnits.strain_units(), y_unit=SI.N())
+    for curve in curves:
+        figure.plotCurve(curve)
+    for line in figure.axes.get_lines():
+        assert 0.1 < line.get_xdata().max() < 0.4
+        assert 1 < line.get_ydata().max() < 10  # N
