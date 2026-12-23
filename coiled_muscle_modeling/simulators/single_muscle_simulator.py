@@ -1,19 +1,25 @@
 import numpy as np
 import os
-from elastica import *
+from elastica import PositionVerlet, integrate
 from svt import Check
-from coiled_muscle_modeling.muscle import *
-from coiled_muscle_modeling.post_processing import *
-
-class MuscleCase(
-    BaseSystemCollection,
-    Constraints,
-    MemoryBlockConnections,
-    Forcing,
-    CallBacks,
-    Damping,
-):
-    pass
+from coiled_muscle_modeling.muscle import (
+    EndpointForcesWithStartTime,
+    HierarchicalMuscleBase,
+    IsometricBC,
+    IsometricStrainBC,
+)
+from coiled_muscle_modeling.post_processing import (
+    MuscleCurve,
+    build_muscle_scene,
+    save_muscle_scene,
+)
+from coiled_muscle_modeling.simulators.common import (
+    MuscleCase,
+    actuate_muscle,
+    add_muscle,
+    compute_time_steps,
+    constrain_muscle_end,
+)
 
 class SingleMuscleSimSettings:
     def __init__(
@@ -101,8 +107,6 @@ class SingleMuscleSimSettings:
                 self.save_folder = os.getcwd()
             Check.list_class(additional_curves,MuscleCurve,"Curve","Additional curves")
             self.additional_curves = additional_curves
-            
-
 
 
 def save_rendering(input_muscle_base, sim_settings, rendering_dict_list):
@@ -122,8 +126,7 @@ def save_rendering(input_muscle_base, sim_settings, rendering_dict_list):
         )
 
     scene = build_muscle_scene(
-        rendering_dict_list,
-        input_muscle_base.geometry.muscle_length,
+        [rendering_dict_list],
         input_muscle_base.geometry.direction,
         input_muscle_base.geometry.normal,
     )
@@ -144,140 +147,90 @@ def save_rendering(input_muscle_base, sim_settings, rendering_dict_list):
     )
 
 
-def muscle_stretching_actuation_simulator(
-    input_muscle_base:HierarchicalMuscleBase,  # the type of muscle used
-    sim_settings:SingleMuscleSimSettings,
-):
+def add_test_muscle(simulation, muscle_base, sim_settings, add_forces, dt, step_skip):
+    """
+    Adds a muscle and the test that the settings describe to the simulation.
+    Returns the muscle and its two lists of recorded data.
+    """
+    geometry = muscle_base.geometry
+    strain = sim_settings.forcing_settings.desired_muscle_strain
+    muscle = add_muscle(simulation, muscle_base, dt)
 
-    # create new sim
-    muscle_sim = MuscleCase()
-    # save folder
-    os.makedirs(sim_settings.save_folder, exist_ok=True)
+    # the first end is held and the second one slides along the muscle
+    constrain_muscle_end(simulation, muscle, 0, translation=[True, True, True])
+    constrain_muscle_end(simulation, muscle, -1, translation=[True, True, False])
 
-    # time step calculation
-    n_turns = (input_muscle_base.geometry.turns_per_length_list[0]* input_muscle_base.geometry.muscle_length)
-    n_elem = int(input_muscle_base.sim_settings.n_elem_per_coil * n_turns)
-    dt = 0.3 * input_muscle_base.geometry.muscle_length / n_elem
-    total_steps = int(sim_settings.final_time / dt)
-    time_step = np.float64(sim_settings.final_time / total_steps)
-    step_skip = int(1.0 / (sim_settings.post_processing_settings.rendering_fps * time_step))
-
-    # create coiled muscle
-    muscle = CoiledMuscle(input_muscle_base)
-
-    muscle.append_muscle_to_sim(muscle_sim)
-
-    # connects rods if there is more than one
-    muscle.connect_muscle_rods(muscle_sim)
-
-    # Add damping
-    muscle.dampen_muscle(
-        muscle_sim,
-        AnalyticalLinearDamper,
-        damping_constant=input_muscle_base.damping.nu,
-        time_step=dt,
-    )
-    if input_muscle_base.damping.laplace_filter:
-        muscle.dampen_muscle(
-            muscle_sim,
-            LaplaceDissipationFilter,
-            filter_order=input_muscle_base.damping.laplace_filter_order,
-        )
-
-    # Slider constarint
-    for i in [0, -1]:
-        if i == 0:
-            translational_constraint_selector = np.array([True, True, True])
-        else:
-            translational_constraint_selector = np.array([True, True, False])
-        muscle.constrain_muscle(
-            muscle_sim,
-            GeneralConstraint,
-            constrained_position_idx=(i,),
-            constrained_director_idx=(i,),
-            translational_constraint_selector=translational_constraint_selector,
-            rotational_constraint_selector=np.array([False, False, False]),
-        )
-
-    # Add self contact to prevent penetration
-    muscle.apply_self_contact(muscle_sim)
-
-    force_scale = sim_settings.forcing_settings.force_magnitude
-    end_force = (
-        force_scale * sim_settings.forcing_settings.end_force_direction
-    )  # np.array([0.0, 0.0, 1.0])
-    start_force = (
-        force_scale * sim_settings.forcing_settings.start_force_direction
-    )  # np.array([0.0, 0.0, -1.0])
-    print("Force: " + str(end_force * input_muscle_base.sim_settings.E_scale))
-
-    # Add endpoint forces to rod
-    if sim_settings.forcing_settings.desired_muscle_strain > 0:
-        muscle.add_forcing_to_muscle(
-            muscle_sim,
-            EndpointForcesWithStartTime,
-            start_force=start_force,
-            end_force=end_force,
-            ramp_up_time=sim_settings.forcing_settings.ramp_up_duration,
-            ramp_down_time=sim_settings.forcing_settings.ramp_up_duration,
-            start_time=sim_settings.forcing_settings.forcing_start_time,
-        )
-
-    # actaute muscle
-    if sim_settings.actuation_settings.actuate:
-        muscle.actuate(
-            muscle_sim,
-            ArtficialMuscleActuation,
-            actuation_time=sim_settings.actuation_settings.actuation_duration,
-            start_time=sim_settings.actuation_settings.actuation_start_time,
-            actuation_coefficient=input_muscle_base.sim_settings.actuation_coefficient,
-            actuation_power=input_muscle_base.sim_settings.actuation_power,
-            start_temperature=input_muscle_base.sim_settings.actuation_start_temperature,
-            end_temperature=input_muscle_base.sim_settings.actuation_end_temperature,
-            thermal_expansion_coefficient=input_muscle_base.properties.thermal_expansion_coefficient,
-        )
+    if strain > 0:
+        add_forces(simulation, muscle, muscle_base, sim_settings.forcing_settings)
+    actuate_muscle(simulation, muscle, muscle_base, sim_settings.actuation_settings)
 
     if sim_settings.constrain_settings.test_type == "Isometric":
-        if sim_settings.forcing_settings.desired_muscle_strain > 0.0:
+        if strain > 0:
             muscle.constrain_muscle(
-                muscle_sim,
+                simulation,
                 IsometricStrainBC,
-                desired_length=(1 + sim_settings.forcing_settings.desired_muscle_strain)
-                * input_muscle_base.geometry.muscle_length,
+                desired_length=(1 + strain) * geometry.muscle_length,
                 constraint_node_idx=[0, -1],
                 length_node_idx=[0, -1],
-                direction=input_muscle_base.geometry.direction,
+                direction=geometry.direction,
             )
         else:
             muscle.constrain_muscle(
-                muscle_sim,
+                simulation,
                 IsometricBC,
                 constrain_start_time=sim_settings.constrain_settings.constrain_start_time,
                 constrained_nodes=[0, -1],
             )
 
-    analysis_dict_list = []  # list which collected data will be append
+    analysis_dict_list = []
     rendering_dict_list = []
-    # set the diagnostics for rod and collect data
     muscle.muscle_callback(
-        muscle_sim,
-        analysis_dict_list,
-        rendering_dict_list,
-        step_skip,
+        simulation, analysis_dict_list, rendering_dict_list, step_skip
+    )
+    return muscle, analysis_dict_list, rendering_dict_list
+
+
+def add_constant_forces(simulation, muscle, muscle_base, forcing_settings):
+    """Pulls the two ends of the muscle with the force in the settings."""
+    muscle.add_forcing_to_muscle(
+        simulation,
+        EndpointForcesWithStartTime,
+        start_force=forcing_settings.force_magnitude
+        * forcing_settings.start_force_direction,
+        end_force=forcing_settings.force_magnitude
+        * forcing_settings.end_force_direction,
+        ramp_up_time=forcing_settings.ramp_up_duration,
+        ramp_down_time=forcing_settings.ramp_up_duration,
+        start_time=forcing_settings.forcing_start_time,
     )
 
-    # finalize simulation
-    muscle_sim.finalize()
 
-    # store initial properties for actuation
-    # fix muscle shape/annealing
+def run_single_muscle(muscle_base, sim_settings, add_forces):
+    os.makedirs(sim_settings.save_folder, exist_ok=True)
+    dt, total_steps, step_skip = compute_time_steps(
+        [muscle_base],
+        sim_settings.final_time,
+        sim_settings.post_processing_settings.rendering_fps,
+    )
+    simulation = MuscleCase()
+    muscle, analysis_dict_list, rendering_dict_list = add_test_muscle(
+        simulation, muscle_base, sim_settings, add_forces, dt, step_skip
+    )
+    simulation.finalize()
+
+    # the initial shape is the rest shape, as after annealing
     muscle.fix_shape_and_store_start_properties()
 
-    # Run the simulation
-    time_stepper = PositionVerlet()
-    integrate(time_stepper, muscle_sim, sim_settings.final_time, total_steps)
+    integrate(PositionVerlet(), simulation, sim_settings.final_time, total_steps)
 
-    save_rendering(input_muscle_base, sim_settings, rendering_dict_list)
-
+    save_rendering(muscle_base, sim_settings, rendering_dict_list)
     if sim_settings.post_processing_settings.return_data:
-        return analysis_dict_list,rendering_dict_list
+        return analysis_dict_list, rendering_dict_list
+
+
+def muscle_stretching_actuation_simulator(
+    input_muscle_base: HierarchicalMuscleBase,  # the type of muscle used
+    sim_settings: SingleMuscleSimSettings,
+):
+    """Pulls, holds or heats one muscle, as the settings ask."""
+    return run_single_muscle(input_muscle_base, sim_settings, add_constant_forces)

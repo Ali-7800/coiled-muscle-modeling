@@ -1,16 +1,17 @@
+import logging
+
 import numpy as np
 import sympy as sp
 import sympy.vector as vc
 from tqdm import tqdm
 from elastica._linalg import (
-    _batch_cross,
     _batch_norm,
-    _batch_dot,
-    _batch_matvec,
     _batch_matmul,
 )
 
 from elastica.rod.knot_theory import _compute_writhe, _compute_twist
+
+logger = logging.getLogger(__name__)
 
 
 def _get_rotation_matrix2(scale, axis_collection):
@@ -283,12 +284,9 @@ def get_fiber_geometry_based_on_symbolic_representation(
         centerline, normal_collection_twist_calc
     )
     intrinsic_link = coil_writhe[0] + total_intrinsic_twist[0]
-    print("Intrinsic_link_per_length:" + str((intrinsic_link) / fiber_length))
+    logger.info("Intrinsic_link_per_length:" + str((intrinsic_link) / fiber_length))
     injected_twist = (initial_link_per_fiber_length * fiber_length) - intrinsic_link
-    # print("Writhe = "+str(coil_writhe[0]))
-    # print("Link = "+str(initial_link_per_length*length))
-    # print("Intrinsic Twist = "+str(total_intrinsic_twist[0]))
-    print("Coil Twist = " + str(injected_twist))
+    logger.info("Coil Twist = " + str(injected_twist))
 
     rotation_angle = (injected_twist * 2 * np.pi) * (curve_angle / curve_angle[-1])
 
@@ -301,8 +299,7 @@ def get_fiber_geometry_based_on_symbolic_representation(
     post_rotation_twist, local_new_twist = _compute_twist(
         centerline, normal_collection_twist_calc2
     )
-    # print("New Twist = "+str(post_rotation_twist[0]))
-    print("Overall Twist/length = " + str(post_rotation_twist[0] / fiber_length))
+    logger.info("Overall Twist/length = " + str(post_rotation_twist[0] / fiber_length))
     twist_difference = abs(
         post_rotation_twist[0] - injected_twist - total_intrinsic_twist[0]
     )
@@ -394,8 +391,6 @@ def get_fiber_geometry(
     position_dict[0] = s * direction_dict[0]
 
     curve_angle = np.arange(0, (n_elem + 1)) * length / (n_elem + 1)
-    # for i in range(n_elem+1):
-    #     print(curve_angle[i]/10e-3,sp.N(radial_profile_list[0](curve_angle[i]))/0.000793925)
 
     for i in tqdm(range(len(radius_dict))):
         position_dict[i + 1] = position_dict[i] + (
@@ -467,12 +462,9 @@ def get_fiber_geometry(
         centerline, normal_collection_twist_calc
     )
     intrinsic_link = coil_writhe[0] + total_intrinsic_twist[0]
-    print("Intrinsic_link_per_length:" + str((intrinsic_link) / fiber_length))
+    logger.info("Intrinsic_link_per_length:" + str((intrinsic_link) / fiber_length))
     injected_twist = ((initial_link_per_fiber_length * fiber_length) - intrinsic_link)
-    # print("Writhe = "+str(coil_writhe[0]))
-    # print("Link = "+str(initial_link_per_length*length))
-    # print("Intrinsic Twist = "+str(total_intrinsic_twist[0]))
-    print("Coil Twist = " + str(injected_twist))
+    logger.info("Coil Twist = " + str(injected_twist))
 
     rotation_angle = (injected_twist * 2 * np.pi) * (curve_angle / curve_angle[-1])
 
@@ -485,8 +477,7 @@ def get_fiber_geometry(
     post_rotation_twist, local_new_twist = _compute_twist(
         centerline, normal_collection_twist_calc2
     )
-    # print("New Twist = "+str(post_rotation_twist[0]))
-    print("Overall Twist/length = " + str(post_rotation_twist[0] / fiber_length))
+    logger.info("Overall Twist/length = " + str(post_rotation_twist[0] / fiber_length))
     twist_difference = abs(
         post_rotation_twist[0] - injected_twist - total_intrinsic_twist[0]
     )

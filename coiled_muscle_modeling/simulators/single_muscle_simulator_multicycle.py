@@ -1,21 +1,14 @@
 import numpy as np
-import os
-from elastica import *
-from svt import Check
-from coiled_muscle_modeling.muscle import *
-from coiled_muscle_modeling.post_processing import *
 from typing import Callable
-from coiled_muscle_modeling.simulators.single_muscle_simulator import SingleMuscleSimSettings, save_rendering
-
-class MuscleCase(
-    BaseSystemCollection,
-    Constraints,
-    MemoryBlockConnections,
-    Forcing,
-    CallBacks,
-    Damping,
-):
-    pass
+from svt import Check
+from coiled_muscle_modeling.muscle import (
+    EndpointForcesWithStartTime,
+    HierarchicalMuscleBase,
+)
+from coiled_muscle_modeling.simulators.single_muscle_simulator import (
+    SingleMuscleSimSettings,
+    run_single_muscle,
+)
 
 
 class SingleMuscleMulticycleSimSettings(SingleMuscleSimSettings):
@@ -50,147 +43,30 @@ class SingleMuscleMulticycleSimSettings(SingleMuscleSimSettings):
             self.force_mag_func = force_mag_func
             self.forcing_duration_func = forcing_duration_func
 
+
+def add_cyclic_forces(simulation, muscle, muscle_base, forcing_settings):
+    """Pulls the two ends of the muscle and releases them, once for each cycle."""
+    for cycle in range(forcing_settings.n_cycles):
+        force = forcing_settings.force_mag_func(cycle, forcing_settings.force_magnitude)
+        start_time = forcing_settings.forcing_start_time + cycle * (
+            forcing_settings.forcing_duration_func(cycle - 1)
+            + forcing_settings.rest_duration
+        )
+        muscle.add_forcing_to_muscle(
+            simulation,
+            EndpointForcesWithStartTime,
+            start_force=force * forcing_settings.start_force_direction,
+            end_force=force * forcing_settings.end_force_direction,
+            ramp_up_time=forcing_settings.ramp_up_duration,
+            ramp_down_time=forcing_settings.ramp_up_duration,
+            start_time=start_time,
+            end_time=start_time + forcing_settings.forcing_duration_func(cycle),
+        )
+
+
 def muscle_stretching_actuation_simulator_multicycle(
-    input_muscle_base:HierarchicalMuscleBase,  # the type of muscle used
-    sim_settings:SingleMuscleMulticycleSimSettings,
+    input_muscle_base: HierarchicalMuscleBase,  # the type of muscle used
+    sim_settings: SingleMuscleMulticycleSimSettings,
 ):
-
-    # create new sim
-    muscle_sim = MuscleCase()
-    # save folder
-    os.makedirs(sim_settings.save_folder, exist_ok=True)
-
-    # time step calculation
-    n_turns = (input_muscle_base.geometry.turns_per_length_list[0]* input_muscle_base.geometry.muscle_length)
-    n_elem = int(input_muscle_base.sim_settings.n_elem_per_coil * n_turns)
-    dt = 0.3 * input_muscle_base.geometry.muscle_length / n_elem
-    total_steps = int(sim_settings.final_time / dt)
-    time_step = np.float64(sim_settings.final_time / total_steps)
-    step_skip = int(1.0 / (sim_settings.post_processing_settings.rendering_fps * time_step))
-
-    # create coiled muscle
-    muscle = CoiledMuscle(input_muscle_base)
-
-    muscle.append_muscle_to_sim(muscle_sim)
-
-    # connects rods if there is more than one
-    muscle.connect_muscle_rods(muscle_sim)
-
-    # Add damping
-    muscle.dampen_muscle(
-        muscle_sim,
-        AnalyticalLinearDamper,
-        damping_constant=input_muscle_base.damping.nu,
-        time_step=dt,
-    )
-    if input_muscle_base.damping.laplace_filter:
-        muscle.dampen_muscle(
-            muscle_sim,
-            LaplaceDissipationFilter,
-            filter_order=input_muscle_base.damping.laplace_filter_order,
-        )
-
-    # Slider constarint
-    for i in [0, -1]:
-        if i == 0:
-            translational_constraint_selector = np.array([True, True, True])
-        else:
-            translational_constraint_selector = np.array([True, True, False])
-        muscle.constrain_muscle(
-            muscle_sim,
-            GeneralConstraint,
-            constrained_position_idx=(i,),
-            constrained_director_idx=(i,),
-            translational_constraint_selector=translational_constraint_selector,
-            rotational_constraint_selector=np.array([False, False, False]),
-        )
-
-    # Add self contact to prevent penetration
-    muscle.apply_self_contact(muscle_sim)
-
-    # Add endpoint forces to rod
-    for cycle in range(sim_settings.forcing_settings.n_cycles):
-        force_scale = sim_settings.forcing_settings.force_mag_func(cycle, sim_settings.forcing_settings.force_magnitude)
-        end_force = (force_scale * sim_settings.forcing_settings.end_force_direction)  # np.array([0.0, 0.0, 1.0])
-        start_force = (force_scale * sim_settings.forcing_settings.start_force_direction)  # np.array([0.0, 0.0, -1.0])
-        print(
-            "Cycle: " + str(cycle),
-            "Force: " + str(end_force * input_muscle_base.sim_settings.E_scale),
-        )
-        forcing_duration = sim_settings.forcing_settings.forcing_duration_func(cycle)
-
-        cycle_start_time = sim_settings.forcing_settings.forcing_start_time + cycle * (
-            sim_settings.forcing_settings.forcing_duration_func(cycle - 1)
-            + sim_settings.forcing_settings.rest_duration
-        )
-        print("Cycle Start Time", cycle_start_time)
-        if sim_settings.forcing_settings.desired_muscle_strain > 0:
-            muscle.add_forcing_to_muscle(
-                muscle_sim,
-                EndpointForcesWithStartTime,
-                start_force=start_force,
-                end_force=end_force,
-                ramp_up_time=sim_settings.forcing_settings.ramp_up_duration,
-                ramp_down_time=sim_settings.forcing_settings.ramp_up_duration,
-                start_time=cycle_start_time,
-                end_time=cycle_start_time + forcing_duration,
-            )
-
-    # actaute muscle
-    if sim_settings.actuation_settings.actuate:
-        muscle.actuate(
-            muscle_sim,
-            ArtficialMuscleActuation,
-            actuation_time=sim_settings.actuation_settings.actuation_duration,
-            start_time=sim_settings.actuation_settings.actuation_start_time,
-            actuation_coefficient=input_muscle_base.sim_settings.actuation_coefficient,
-            actuation_power=input_muscle_base.sim_settings.actuation_power,
-            start_temperature=input_muscle_base.sim_settings.actuation_start_temperature,
-            end_temperature=input_muscle_base.sim_settings.actuation_end_temperature,
-            thermal_expansion_coefficient=input_muscle_base.properties.thermal_expansion_coefficient,
-        )
-
-    if sim_settings.constrain_settings.test_type == "Isometric":
-        if sim_settings.forcing_settings.desired_muscle_strain > 0.0:
-            muscle.constrain_muscle(
-                muscle_sim,
-                IsometricStrainBC,
-                desired_length=(1 + sim_settings.forcing_settings.desired_muscle_strain)
-                * input_muscle_base.geometry.muscle_length,
-                constraint_node_idx=[0, -1],
-                length_node_idx=[0, -1],
-                direction=input_muscle_base.geometry.direction,
-            )
-        else:
-            muscle.constrain_muscle(
-                muscle_sim,
-                IsometricBC,
-                constrain_start_time=sim_settings.constrain_settings.constrain_start_time,
-                constrained_nodes=[0, -1],
-            )
-
-    analysis_dict_list = []  # list which collected data will be append
-    rendering_dict_list = []
-    # set the diagnostics for rod and collect data
-    muscle.muscle_callback(
-        muscle_sim,
-        analysis_dict_list,
-        rendering_dict_list,
-        step_skip,
-    )
-
-    # finalize simulation
-    muscle_sim.finalize()
-
-    # store initial properties for actuation
-    # fix muscle shape/annealing
-    muscle.fix_shape_and_store_start_properties()
-
-    # Run the simulation
-    time_stepper = PositionVerlet()
-    integrate(time_stepper, muscle_sim, sim_settings.final_time, total_steps)
-
-    save_rendering(input_muscle_base, sim_settings, rendering_dict_list)
-
-    if sim_settings.post_processing_settings.return_data:
-        return analysis_dict_list,rendering_dict_list
+    """Pulls and releases one muscle several times."""
+    return run_single_muscle(input_muscle_base, sim_settings, add_cyclic_forces)
