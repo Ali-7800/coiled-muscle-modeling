@@ -46,7 +46,6 @@ class CoiledMuscle:
             self.muscle_geometry.turns_per_length_list[0] * self.muscle_geometry.muscle_length
         )
         self.n_elem = int(self.muscle_sim_settings.n_elem_per_coil * self.n_turns)
-        # print(self.n_elem)
         self.muscle_rods = {}
         self.muscle_rods_start_actuation_properties = {}
 

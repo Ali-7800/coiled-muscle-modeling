@@ -325,7 +325,6 @@ class TractionSeparationAdhesion(AdhesionBlock):
             * normalized_distance_vector
             * (distance <= separation_distance)
         )
-        # print(separation_distance,np.mean(distance),np.mean(distance) >= separation_distance)
         spring_force += (
             k
             * (separation_distance)

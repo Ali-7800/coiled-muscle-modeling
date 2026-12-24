@@ -1,382 +1,229 @@
+import copy
+from collections import defaultdict
+
 import numpy as np
-import os
-from elastica import *
-from coiled_muscle_modeling import *
+from elastica import GeneralConstraint, GravityForces, PositionVerlet, integrate
 from mesh_pyelastica import (
-    RodMeshRigidBodyFreeJoint,
-    MeshRigidBody,
-    MeshRigidBodyPointSpring,
-    MeshRigidBodyCallBack,
+    DynamicMeshCallBack,
+    GeneralRigidBody,
+    RigidBodyPointSpring,
 )
-from svt import (
-    plot_video_with_surface,
-    PovraySceneDataFile,
+from svt import Check
+
+from coiled_muscle_modeling.muscle import (
+    HierarchicalMuscleBase,
+    IsometricBC,
+    MuscleMeshRigidBodyFreeJoint,
+)
+from coiled_muscle_modeling.post_processing import (
+    build_muscle_scene,
+    save_muscle_scene,
+)
+from coiled_muscle_modeling.simulators.common import (
+    MuscleCase,
+    actuate_muscle,
+    add_muscle,
+    compute_time_steps,
+    constrain_muscle_end,
+)
+from coiled_muscle_modeling.simulators.single_muscle_simulator import (
+    SingleMuscleSimSettings,
 )
 
-class MuscleCase(
-    BaseSystemCollection,
-    Constraints,
-    MemoryBlockConnections,
-    Forcing,
-    CallBacks,
-    Damping,
-):
-    pass
+
+class ParallelMuscleSimSettings:
+    """
+    Settings of a simulation of two muscles that turn a rigid body.
+
+    Parameters
+    ----------
+    sim_name : str
+    final_time : float
+    first_muscle_position, second_muscle_position : numpy.ndarray
+        Where the lower ends of the muscles attach to the rigid body at the start,
+        in world coordinates.
+    pivot_position : numpy.ndarray
+        The point that the rigid body turns about, in world coordinates.
+    actuation_settings : SingleMuscleSimSettings.ActuationSettings
+        How the first muscle is heated. The second muscle stays passive.
+    post_processing_settings : SingleMuscleSimSettings.PostProcessingSettings
+    gravity : float
+        Acceleration that acts on the rigid body, against the muscle direction.
+    joint_stiffness, joint_damping : float
+        Of the joints between the muscles and the rigid body. The pivot has the
+        same stiffness.
+    """
+
+    ActuationSettings = SingleMuscleSimSettings.ActuationSettings
+    PostProcessingSettings = SingleMuscleSimSettings.PostProcessingSettings
+
+    def __init__(
+        self,
+        sim_name: str,
+        final_time: float,
+        first_muscle_position: np.ndarray,
+        second_muscle_position: np.ndarray,
+        pivot_position: np.ndarray,
+        actuation_settings,
+        post_processing_settings,
+        gravity=9.81,
+        joint_stiffness=1e4,
+        joint_damping=1e-2,
+    ) -> None:
+        Check.condition(final_time > 0, ValueError, "final_time must be greater than 0")
+        self.sim_name = sim_name
+        self.final_time = final_time
+        self.first_muscle_position = first_muscle_position
+        self.second_muscle_position = second_muscle_position
+        self.pivot_position = pivot_position
+        self.actuation_settings = actuation_settings
+        self.post_processing_settings = post_processing_settings
+        self.gravity = gravity
+        self.joint_stiffness = joint_stiffness
+        self.joint_damping = joint_damping
 
 
-def parallel_muscle_contraction_simulation(
-    first_input_muscle,
-    second_input_muscle,
-    first_muscle_fiber_connection_settings,
-    second_muscle_fiber_connection_settings,
-    rigid_body_mesh,
-    rigid_body_properties,
-    muscle_rigid_body_connections,
-    sim_settings,
-    **kwargs,
-):
-    connection_k = 1e4
-    # create new sim
-    muscle_sim = MuscleCase()
-    first_muscle_post_processing_dict_list = []  # list which collected muscle 1 data will be append
-    second_muscle_post_processing_dict_list = []  # list which collected muscle 2 data will be append
-    
-    # save folder
-    current_path = os.getcwd()
-    save_folder = os.path.join(
-        current_path,
-        sim_settings.sim_name
-        + "/"
-        + first_input_muscle.name
-        + second_input_muscle.name
-        + "/data",
-    )
-    os.makedirs(save_folder, exist_ok=True)
+def add_rigid_body(simulation, rigid_body, direction, normal, sim_settings, step_skip):
+    """
+    Adds a rigid body that turns about its pivot, in the plane of the muscles.
+    Returns the dictionary that its motion is saved to.
+    """
+    simulation.append(rigid_body)
 
-    # time step calculation
-    n_turns = max(
-        first_input_muscle.geometry.turns_per_length_list[0]
-        * first_input_muscle.geometry.muscle_length,
-        second_input_muscle.geometry.turns_per_length_list[0]
-        * second_input_muscle.geometry.muscle_length,
-    )
-    n_elem = (
-        max(
-            first_input_muscle.sim_settings.n_elem_per_coil,
-            second_input_muscle.sim_settings.n_elem_per_coil,
-        )
-        * int(n_turns)
-    )
-    dt = (
-        0.3
-        * min(
-            first_input_muscle.geometry.muscle_length,
-            second_input_muscle.geometry.muscle_length,
-        )
-        / n_elem
-    )
-    total_steps = int(sim_settings.final_time / dt)
-    time_step = np.float64(sim_settings.final_time / total_steps)
-    step_skip = int(1.0 / (sim_settings.rendering_fps * time_step))
-
-    # create coiled muscle
-    rigid_body = MeshRigidBody(
-        rigid_body_mesh,
-        rigid_body_properties.center_of_mass,
-        rigid_body_properties.mass_second_moment_of_inertia,
-        rigid_body_properties.density,
-        rigid_body_properties.volume,
-        rigid_body_properties.base_length,
-    )
-    muscle_sim.append(rigid_body)
-
-    # rigid body callback
-    rigid_body_post_processing_dict = defaultdict(list)
-    muscle_sim.collect_diagnostics(rigid_body).using(
-        MeshRigidBodyCallBack,
-        step_skip=step_skip,
-        callback_params=rigid_body_post_processing_dict,
+    rigid_body_dict = defaultdict(list)
+    simulation.collect_diagnostics(rigid_body).using(
+        DynamicMeshCallBack, step_skip=step_skip, callback_params=rigid_body_dict
     )
 
-    # constrain rigid beam
-    muscle_sim.constrain(rigid_body).using(
+    rotation_axis = np.abs(np.cross(direction, normal))
+    Check.condition(
+        np.isclose(np.max(rotation_axis), 1.0),
+        ValueError,
+        "the muscle direction and normal must lie in a coordinate plane",
+    )
+    simulation.constrain(rigid_body).using(
         GeneralConstraint,
         constrained_position_idx=(0,),
         constrained_director_idx=(0,),
         translational_constraint_selector=np.array([False, False, False]),
-        rotational_constraint_selector=np.array([True, False, True]),
+        rotational_constraint_selector=rotation_axis < 0.5,
     )
-    muscle_sim.add_forcing_to(rigid_body).using(
-        MeshRigidBodyPointSpring,
-        k=connection_k,
-        nu=1e-5,
-        distance_to_point_from_center=muscle_rigid_body_connections.distance_to_pivot_from_center,
-        direction_to_point_from_center=muscle_rigid_body_connections.direction_to_pivot_from_center,
-        point=muscle_rigid_body_connections.pivot_position,
+    simulation.add_forcing_to(rigid_body).using(
+        RigidBodyPointSpring,
+        k=sim_settings.joint_stiffness,
+        nu=sim_settings.joint_damping,
+        vector_to_point_from_CoM=to_body_frame(rigid_body, sim_settings.pivot_position),
+        point_position=sim_settings.pivot_position,
+    )
+    simulation.add_forcing_to(rigid_body).using(
+        GravityForces, acc_gravity=-sim_settings.gravity * direction
+    )
+    return rigid_body_dict
+
+
+def to_body_frame(rigid_body, position):
+    """Vector from the center of mass to a point in world coordinates."""
+    return rigid_body.director_collection[..., 0] @ (
+        position - rigid_body.position_collection[..., 0]
     )
 
-    #add rigid body weight (force on rigid body will not normalized by E_scale)
-    muscle_sim.add_forcing_to(rigid_body).using(
-        GravityForces,
-        acc_gravity=-9.81*first_input_muscle.geometry.direction,#/ first_input_muscle.sim_settings.E_scale,
-    )
 
-    first_input_muscle.geometry.start_position = (
-        rigid_body_properties.center_of_mass
-        + muscle_rigid_body_connections.direction_to_first_muscle
-        * muscle_rigid_body_connections.distance_to_first_muscle
-    )
-    second_input_muscle.geometry.start_position = (
-        rigid_body_properties.center_of_mass
-        + muscle_rigid_body_connections.direction_to_second_muscle
-        * muscle_rigid_body_connections.distance_to_second_muscle
-    )
+def parallel_muscle_contraction_simulation(
+    first_muscle_base: HierarchicalMuscleBase,
+    second_muscle_base: HierarchicalMuscleBase,
+    rigid_body: GeneralRigidBody,
+    sim_settings: ParallelMuscleSimSettings,
+):
+    """
+    Simulates two muscles that hang from fixed points and pull on a rigid body, on
+    the two sides of its pivot. Heating the first one turns the body, which
+    stretches the second one.
 
-    first_muscle = CoiledMuscle(
-        first_input_muscle.geometry,
-        first_input_muscle.properties,
-        first_input_muscle.sim_settings,
-    )
-    second_muscle = CoiledMuscle(
-        second_input_muscle.geometry,
-        second_input_muscle.properties,
-        second_input_muscle.sim_settings,
-    )
+    Returns
+    -------
+    analysis_dict_lists, rendering_dict_lists : list
+        For each of the two muscles, the recorded data of its fibers.
+    rigid_body_dict : dict
+        The recorded motion of the rigid body.
+    """
+    post_processing_settings = sim_settings.post_processing_settings
 
-    muscle_list = [first_muscle, second_muscle]
-    muscle_geometry_list = [first_input_muscle.geometry, second_input_muscle.geometry]
-    muscle_sim_settings_list = [
-        first_input_muscle.sim_settings,
-        second_input_muscle.sim_settings,
+    # the start positions depend on the body, and the caller's muscles are kept
+    muscle_bases = [copy.deepcopy(first_muscle_base), copy.deepcopy(second_muscle_base)]
+    positions = [
+        sim_settings.first_muscle_position,
+        sim_settings.second_muscle_position,
     ]
-    muscle_properties_list = [
-        first_input_muscle.properties,
-        second_input_muscle.properties,
-    ]
-    distance_to_point_from_center_list = [
-        muscle_rigid_body_connections.distance_to_first_muscle,
-        muscle_rigid_body_connections.distance_to_second_muscle,
-    ]
-    direction_to_point_from_center_list = [
-        muscle_rigid_body_connections.direction_to_first_muscle,
-        muscle_rigid_body_connections.direction_to_second_muscle,
-    ]
+    direction = first_muscle_base.geometry.direction
+    normal = first_muscle_base.geometry.normal
 
-    fiber_connection_settings_list = [
-        first_muscle_fiber_connection_settings,
-        second_muscle_fiber_connection_settings,
-    ]
-    post_processing_dict_lists = [
-        first_muscle_post_processing_dict_list,
-        second_muscle_post_processing_dict_list,
-        ]
+    dt, total_steps, step_skip = compute_time_steps(
+        muscle_bases, sim_settings.final_time, post_processing_settings.rendering_fps
+    )
 
-    for (
-        muscle,
-        muscle_geometry,
-        muscle_sim_settings,
-        muscle_properties,
-        distance_to_point_from_center,
-        direction_to_point_from_center,
-        fiber_connection_settings,
-    ) in zip(
-        muscle_list,
-        muscle_geometry_list,
-        muscle_sim_settings_list,
-        muscle_properties_list,
-        distance_to_point_from_center_list,
-        direction_to_point_from_center_list,
-        fiber_connection_settings_list,
-    ):
-        muscle.append_muscle_to_sim(muscle_sim)
-        # set the diagnostics for muscle and collect data
+    simulation = MuscleCase()
+    rigid_body_dict = add_rigid_body(
+        simulation, rigid_body, direction, normal, sim_settings, step_skip
+    )
 
-        muscle.muscle_callback(
-            muscle_sim,
-            post_processing_dict_list,
-            step_skip,
-        )
+    muscles = []
+    analysis_dict_lists = [[], []]
+    rendering_dict_lists = [[], []]
+    for i, (muscle_base, position) in enumerate(zip(muscle_bases, positions)):
+        muscle_base.geometry.start_position = position
+        muscle = add_muscle(simulation, muscle_base, dt)
+        muscles.append(muscle)
 
-        # Add damping
-        muscle.dampen_muscle(
-            muscle_sim,
-            AnalyticalLinearDamper,
-            damping_constant=muscle_sim_settings.nu,
-            time_step=dt,
-        )
-
-        # Slider constarint
+        # the upper end is fixed
+        constrain_muscle_end(simulation, muscle, -1, translation=[True, True, False])
         muscle.constrain_muscle(
-            muscle_sim,
-            GeneralConstraint,
-            constrained_position_idx=(-1,),
-            constrained_director_idx=(-1,),
-            translational_constraint_selector=np.array([True, True, False]),
-            rotational_constraint_selector=np.array([False, False, False]),
+            simulation, IsometricBC, constrain_start_time=0.0, constrained_nodes=[-1]
         )
-
-        # muscle.constrain_muscle(
-        #     muscle_sim,
-        #     GeneralConstraint,
-        #     constrained_position_idx=(0,),
-        #     constrained_director_idx=(0,),
-        #     translational_constraint_selector=np.array([True, True, False]),
-        #     rotational_constraint_selector=np.array([False, False, False]),
-        # )
-
-        # Add self contact to prevent penetration
-        if sim_settings.self_contact:
-            muscle.apply_self_contact(muscle_sim)
-
-        base_area = np.pi * muscle_geometry.fiber_radius ** 2
-        force_scale = (
-            1e-3 * sim_settings.force_mag * muscle_properties.youngs_modulus * base_area
-        )
-        zero_force = np.array([0.0, 0.0, 0.0])
-        end_force = force_scale * muscle_geometry.direction
-        # print("Force: "+str(end_force*muscle_sim_settings.E_scale))
-
-        # Add endpoint forces to rod
-        if sim_settings.isometric_test:
-            if sim_settings.muscle_strain > 0:
-                muscle.constrain_muscle(
-                    muscle_sim,
-                    IsometricStrainBC,
-                    desired_length=(1 + sim_settings.muscle_strain)
-                    * muscle_geometry.muscle_length,
-                    constraint_node_idx=[-1],
-                    length_node_idx=[0, -1],
-                    direction=muscle_geometry.direction,
-                )
-                muscle.add_forcing_to_muscle(
-                    muscle_sim,
-                    EndpointForces,
-                    start_force=zero_force,
-                    end_force=end_force,
-                    ramp_up_time=time_step,
-                )
-            else:
-                muscle.constrain_muscle(
-                    muscle_sim,
-                    IsometricBC,
-                    constrain_start_time=sim_settings.untwisting_start_time,
-                    constrained_nodes=[-1],
-                )
-
-        # actuate muscle
-        if sim_settings.contraction and muscle == first_muscle:
-            if sim_settings.contraction:
-                muscle.actuate(
-                muscle_sim,
-                ArtficialMuscleActuation,
-                contraction_time=sim_settings.time_untwisting,
-                start_time=sim_settings.untwisting_start_time,
-                kappa_change=muscle_sim_settings.actuation_kappa_change,
-                slope_adjuster=muscle_sim_settings.actuation_slope_adjuster,
-                room_temperature=muscle_sim_settings.actuation_start_temperature,
-                end_temperature=muscle_sim_settings.actuation_end_temperature,
-                youngs_modulus_coefficients=muscle_properties.youngs_modulus_coefficients,
-                thermal_expansion_coefficient=muscle_properties.thermal_expansion_coefficient,
-            )
-
-        # connect muscle to rigid body
-        muscle.connect_to_rod(
-            joint=MeshRigidBodyRodFreeJoint,
-            simulation=muscle_sim,
-            rod=rigid_body,
+        # and the lower end is joined to the rigid body
+        muscle.connect_to(
+            simulation,
+            rigid_body,
+            MuscleMeshRigidBodyFreeJoint,
             first_connect_idx=0,
             second_connect_idx=0,
-            k=connection_k,#k=1e-2,
-            nu=1e-2,
-            distance_to_point_from_center=distance_to_point_from_center,
-            direction_to_point_from_center=direction_to_point_from_center,
+            k=sim_settings.joint_stiffness,
+            nu=sim_settings.joint_damping,
+            vector_to_point_from_CoM=to_body_frame(rigid_body, position),
+            E_scale=muscle_base.sim_settings.E_scale,
         )
-
-        # connect muscle fibers
-        muscle.connect_muscle_rods(
-            muscle_sim, connection_settings=fiber_connection_settings
+        muscle.muscle_callback(
+            simulation, analysis_dict_lists[i], rendering_dict_lists[i], step_skip
         )
+    actuate_muscle(
+        simulation, muscles[0], muscle_bases[0], sim_settings.actuation_settings
+    )
 
-    # finalize simulation
-    muscle_sim.finalize()
+    simulation.finalize()
 
-    # store initial properties for actuation
-    # fix muscle shape/annealing
-    for muscle in muscle_list:
+    # the initial shape is the rest shape, as after annealing
+    for muscle in muscles:
         muscle.fix_shape_and_store_start_properties()
 
-    # Run the simulation
-    time_stepper = PositionVerlet()
-    integrate(time_stepper, muscle_sim, sim_settings.final_time, total_steps)
+    integrate(PositionVerlet(), simulation, sim_settings.final_time, total_steps)
 
-    #compute stroke
-    centerline_position = np.zeros_like(post_processing_dict_list[1]["position"])
-    for i in range(len(first_muscle.rod_ids)):
-        centerline_position += np.array(post_processing_dict_list[1+i]['position'])/len(first_muscle.rod_ids)
-
-    length = np.zeros(len(centerline_position))
-    for i in range(len(centerline_position)):
-        length[i] = np.dot(
-                    first_input_muscle.geometry.direction,
-                    (centerline_position[i, :, -1] - centerline_position[i, :, 0]),
-                )
-    max_length = np.max(length)
-    min_length = np.min(length)
-    stroke = (min_length - max_length) / max_length 
-    print("Stroke (%): {0}".format(stroke*100))
-
-    # plotting the videos
-    if sim_settings.plot_video:
-        filename_video = (
-            sim_settings.sim_name
-            + first_input_muscle.name
-            + second_input_muscle.name
-            + ".mp4"
+    if post_processing_settings.plot_video or post_processing_settings.povray_viz:
+        scene = build_muscle_scene(
+            rendering_dict_lists,
+            direction,
+            -np.cross(direction, normal),
+            rigid_body,
+            rigid_body_dict,
         )
-        plot_video_with_surface(
-            post_processing_dict_lists[i],
-            folder_name=save_folder,
-            video_name=filename_video,
-            fps=sim_settings.rendering_fps,
-            step=1,
-            vis3D=True,
-            vis2D=True,
-            x_limits=[
-                -muscle_geometry.muscle_length * 2,
-                muscle_geometry.muscle_length * 2,
-            ],
-            y_limits=[
-                -muscle_geometry.muscle_length * 2,
-                muscle_geometry.muscle_length * 2,
-            ],
-            z_limits=[
-                -muscle_geometry.muscle_length * 2,
-                muscle_geometry.muscle_length * 2,
-            ],
+        save_muscle_scene(
+            scene,
+            rigid_body_dict["time"],
+            post_processing_settings.save_folder,
+            "_".join(
+                [sim_settings.sim_name, first_muscle_base.name, second_muscle_base.name]
+            ),
+            interactive=post_processing_settings.plot_video,
+            povray=post_processing_settings.povray_viz,
         )
-    
-    if sim_settings.povray_viz or sim_settings.rihno_viz:
-        filename = (
-            save_folder
-            + "/"
-            + first_input_muscle.name
-            + second_input_muscle.name
-            + ".dat"
-        )
-        if sim_settings.povray_viz:  
-                datafile = PovraySceneDataFile(name=filename,time=post_processing_dict_lists[0][0]["time"])
-                datafile.add_rod_group("Active muscle",post_processing_dict_lists[0])
-                datafile.add_rod_group("Passive muscle",post_processing_dict_lists[0])
-                datafile.add_dynamic_mesh("Rigid body",rigid_body_mesh,rigid_body_post_processing_dict)
-                datafile.save_to(save_folder)
 
-        if sim_settings.rhino_viz:
-            datafile = RhinoSceneDataFile(name=filename,time=post_processing_dict_lists[0][0]["time"])
-            datafile.add_rod_group("Active muscle",post_processing_dict_lists[0])
-            datafile.add_rod_group("Passive muscle",post_processing_dict_lists[0])
-            datafile.add_dynamic_mesh("Rigid body",rigid_body_mesh,rigid_body_post_processing_dict)
-            datafile.save_to(save_folder)
-        
-
-    if sim_settings.return_data:
-        return post_processing_dict_lists,rigid_body_post_processing_dict
+    if post_processing_settings.return_data:
+        return analysis_dict_lists, rendering_dict_lists, rigid_body_dict
