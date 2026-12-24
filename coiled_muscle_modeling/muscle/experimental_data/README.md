@@ -10,4 +10,6 @@ Measurements of coiled (`Monocoil`) and supercoiled (`Supercoil`) muscles. The `
 | `Passive/1.txt` to `10.txt` | strain in % | force in N, for 10 repeated measurements |
 | `Active/1.txt` to `10.txt` | strain in % | force in N, for 10 repeated measurements with the muscle heated |
 
+The repeated measurements were made on different samples than the `paper_` curves, so the two do not coincide.
+
 The library reads these files directly. `conversion_notebook.ipynb` converts a file, or a folder of repeated measurements, to `.dat` files that `MuscleCurve.load` and `MuscleCurve.load_list` open. A `.dat` file may not open with a different version of SVT.
