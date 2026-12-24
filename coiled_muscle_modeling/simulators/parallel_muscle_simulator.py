@@ -52,10 +52,6 @@ class ParallelMuscleSimSettings:
     joint_stiffness, joint_damping : float
         Of the joints between the muscles and the rigid body. The pivot has the
         same stiffness.
-    first_muscle_slack : float
-        How much longer than the gap that it hangs in the first muscle is, over its
-        length. A muscle that was loaded before creeps, and has to take up this
-        slack when it is heated before it pulls on the body.
     """
 
     ActuationSettings = SingleMuscleSimSettings.ActuationSettings
@@ -73,7 +69,6 @@ class ParallelMuscleSimSettings:
         gravity=9.81,
         joint_stiffness=1e4,
         joint_damping=1e-2,
-        first_muscle_slack=0.0,
     ) -> None:
         Check.condition(final_time > 0, ValueError, "final_time must be greater than 0")
         self.sim_name = sim_name
@@ -86,12 +81,6 @@ class ParallelMuscleSimSettings:
         self.gravity = gravity
         self.joint_stiffness = joint_stiffness
         self.joint_damping = joint_damping
-        Check.condition(
-            0 <= first_muscle_slack < 1,
-            ValueError,
-            "first_muscle_slack must be between 0 and 1",
-        )
-        self.first_muscle_slack = first_muscle_slack
 
 
 def add_rigid_body(simulation, rigid_body, direction, normal, sim_settings, step_skip):
@@ -180,12 +169,8 @@ def parallel_muscle_contraction_simulation(
     muscles = []
     analysis_dict_lists = [[], []]
     rendering_dict_lists = [[], []]
-    slacks = [sim_settings.first_muscle_slack, 0.0]
     for i, (muscle_base, position) in enumerate(zip(muscle_bases, positions)):
-        # a slack muscle starts lower, and its joint lifts its end to the body
-        muscle_base.geometry.start_position = (
-            position - slacks[i] * muscle_base.geometry.muscle_length * direction
-        )
+        muscle_base.geometry.start_position = position
         muscle = add_muscle(simulation, muscle_base, dt)
         muscles.append(muscle)
 

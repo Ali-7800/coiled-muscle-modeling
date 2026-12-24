@@ -29,16 +29,21 @@ def parse_arguments(description):
     return parser.parse_args()
 
 
-def make_muscle(name):
-    """A muscle of the paper, 10 mm long."""
+def make_muscle(name, heated):
+    """
+    A muscle of the paper, 10 mm long. The heated coiled muscle has a wider coil and a
+    thinner fiber (8 %), like the biceps of the antagonistic arm. With the nominal
+    radii, the coiled stroke in equilibrium_stroke.py is 8.1 % instead of 7.7 %.
+    """
     length = Measured(10, MuscleUnits.mm())
     if name == "monocoil":
-        return SamuelPaperMonocoil(1.0, 1.0, length, SI())
+        coil, fiber = (1.08, 0.92) if heated else (1.0, 1.0)
+        return SamuelPaperMonocoil(coil, fiber, length, SI())
     return SamuelPaperSupercoil(unit_collection=SI(), muscle_length=length)
 
 
 def simulate(args, heated):
-    muscle = make_muscle(args.muscle)
+    muscle = make_muscle(args.muscle, heated)
     sim_settings = SingleMuscleSimSettings(
         sim_name="ActiveCurve" if heated else "PassiveCurve",
         additional_identifier="",
@@ -71,6 +76,8 @@ def simulate(args, heated):
         forces=np.linspace(0, largest_force, args.points),
         name="Total" if heated else "Passive",
         strain_offset=strain_offset,
+        # the same nominal area as the measurements, so equal stress is equal force
+        cross_sectional_area=muscle.experimental_passive_curve().cross_sectional_area,
     )
     return muscle, curve
 

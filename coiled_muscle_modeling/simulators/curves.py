@@ -20,13 +20,15 @@ def simulate_isobaric_curve(
     forces,
     name,
     strain_offset=0.0,
+    cross_sectional_area=None,
     simulator=muscle_stretching_actuation_simulator,
 ):
     """
     Pulls the muscle with each force (N) and measures its final strain.
 
     The test type of the settings must be "Isobaric". `strain_offset` is added to
-    the measured strains, for a muscle that crept before the test.
+    the measured strains, for a muscle that crept before the test. The stress is the
+    force over `cross_sectional_area`, by default the one of the muscle's fibers.
     """
     if sim_settings.constrain_settings.test_type != "Isobaric":
         raise ValueError("the test type must be Isobaric")
@@ -39,7 +41,7 @@ def simulate_isobaric_curve(
         analysis, _ = simulator(muscle_base, sim_settings)
         strains.append(muscle_strain(analysis, direction)[-1] + strain_offset)
         print("Force: {0:.3f} N, strain: {1:.4f}".format(force, strains[-1]))
-    return make_curve(muscle_base, strains, forces, name)
+    return make_curve(muscle_base, strains, forces, name, cross_sectional_area)
 
 
 def simulate_isometric_curve(
@@ -71,11 +73,13 @@ def simulate_isometric_curve(
     return make_curve(muscle_base, strains, forces, name)
 
 
-def make_curve(muscle_base, strains, forces, name):
+def make_curve(muscle_base, strains, forces, name, cross_sectional_area=None):
+    if cross_sectional_area is None:
+        cross_sectional_area = muscle_base.geometry.cross_sectional_area
     return MuscleCurve(
         Measured(np.array(strains), MuscleUnits.strain_units()),
         Measured(np.array(forces), SI.N()),
-        muscle_base.geometry.cross_sectional_area,
+        cross_sectional_area,
         "Simulation",
         name,
     )

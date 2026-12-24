@@ -5,6 +5,7 @@ from mesh_pyelastica import GeneralRigidBody
 from svt import SI, Measured, Scene
 
 from coiled_muscle_modeling import (
+    curve_intersection,
     MuscleMeshRigidBodyFreeJoint,
     MuscleUnits,
     ParallelMuscleSimSettings,
@@ -31,9 +32,7 @@ def make_beam():
     )
 
 
-def run_beam(
-    muscle, folder, final_time, heated_side=1, actuate=True, render=False, slack=0.0
-):
+def run_beam(muscle, folder, final_time, heated_side=1, actuate=True, render=False):
     top = np.array([0.0, 0.0, 5e-3])
     side = np.array([heated_side * 10e-3, 0.0, 0.0])
     settings = ParallelMuscleSimSettings(
@@ -48,7 +47,6 @@ def run_beam(
         post_processing_settings=ParallelMuscleSimSettings.PostProcessingSettings(
             rendering_fps=50, plot_video=render, povray_viz=render, save_folder=folder
         ),
-        first_muscle_slack=slack,
     )
     return parallel_muscle_contraction_simulation(muscle, muscle, make_beam(), settings)
 
@@ -85,13 +83,6 @@ def test_beam_turns_towards_the_heated_side(tmp_path):
     turn_left = tilt(left)[-1] - tilt(cold)[-1]
     assert turn_right < 0
     assert turn_left == pytest.approx(-turn_right, rel=0.1)
-
-
-def test_slack_muscle_turns_the_beam_less(tmp_path):
-    muscle = make_muscle("monocoil")
-    _, _, taut = run_beam(muscle, str(tmp_path), 0.4)
-    _, _, slack = run_beam(muscle, str(tmp_path), 0.4, slack=0.1)
-    assert tilt(slack)[-1] > tilt(taut)[-1] + 0.01
 
 
 def test_beam_rendering_is_saved(tmp_path):
@@ -194,3 +185,11 @@ def test_measured_strain_and_force():
     muscle = [fiber(1.0, 1.2), fiber(1.0, 1.4)]
     np.testing.assert_allclose(muscle_strain(muscle, UP), [0.0, 0.3])
     np.testing.assert_allclose(muscle_force(muscle, UP, E_scale=10.0), 40.0)
+
+
+def test_curve_intersection():
+    # y = x and y = 3 - 2 x, the second one given backwards
+    x, y = curve_intersection([0, 2], [0, 2], [1.5, 0.5, 0], [0, 2, 3])
+    assert (x, y) == (pytest.approx(1.0), pytest.approx(1.0))
+    with pytest.raises(ValueError):
+        curve_intersection([0, 1], [0, 1], [0, 1], [5, 4])

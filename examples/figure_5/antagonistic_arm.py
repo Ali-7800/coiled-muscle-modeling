@@ -1,16 +1,15 @@
 """
-The antagonistic arm of Figure 5 (B and E).
+The antagonistic arm of Figure 5B.
 
 A biceps and a triceps muscle hang on the two sides of the elbow of a forearm.
 Heating the biceps lifts the forearm, which stretches the triceps, until the two
 muscles balance. The stroke is the lift of the biceps attachment over the length of
 the muscle.
 
-The biceps has the slack that a muscle keeps after it is loaded once
-(post_passive_strain), as in the measured total curves of Figure 5D. Use --slack 0
-for a muscle that was never loaded.
+The Cosserat rod strokes in Figure 5E do not come from this simulation, but from the
+intersection of the simulated curves: see equilibrium_stroke.py.
 
-    python antagonistic_arm.py [monocoil|supercoil] [--slack STRAIN] [--final-time SECONDS]
+    python antagonistic_arm.py [monocoil|supercoil] [--final-time SECONDS]
 """
 
 import argparse
@@ -72,11 +71,9 @@ def on_forearm(distance):
     return (distance * NORMAL + 0.7 * DIRECTION) * MM
 
 
-def simulate_arm(name, final_time=10.0, heating_time=7.0, slack=None, save_folder=None):
+def simulate_arm(name, final_time=10.0, heating_time=7.0, save_folder=None):
     """Returns the recorded data and the stroke of the biceps at each saved time."""
     biceps, triceps = make_muscles(name)
-    if slack is None:
-        slack = biceps.post_passive_strain
     sim_settings = ParallelMuscleSimSettings(
         sim_name="AntagonisticArm",
         final_time=final_time,
@@ -91,7 +88,6 @@ def simulate_arm(name, final_time=10.0, heating_time=7.0, slack=None, save_folde
             plot_video=save_folder is not None,
             povray_viz=save_folder is not None,
         ),
-        first_muscle_slack=slack,
     )
     data = parallel_muscle_contraction_simulation(
         biceps, triceps, make_forearm(), sim_settings
@@ -112,7 +108,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "muscle", nargs="?", default="supercoil", choices=["monocoil", "supercoil"]
     )
-    parser.add_argument("--slack", type=float, default=None)
     parser.add_argument("--final-time", type=float, default=10.0)
     args = parser.parse_args()
 
@@ -120,7 +115,6 @@ if __name__ == "__main__":
         args.muscle,
         final_time=args.final_time,
         heating_time=0.7 * args.final_time,
-        slack=args.slack,
         save_folder=os.path.join(os.getcwd(), "AntagonisticArm", args.muscle),
     )
     print("Stroke: {0:.2f} %".format(100 * stroke[-1]))

@@ -8,6 +8,7 @@ from coiled_muscle_modeling.post_processing.rendering import (
 )
 from coiled_muscle_modeling.post_processing.measurements import (
     centerline,
+    curve_intersection,
     muscle_force,
     muscle_length,
     muscle_strain,
